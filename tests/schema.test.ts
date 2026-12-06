@@ -7,7 +7,7 @@ import {
   mergeFields,
   orderTypes,
   parseTypeDefinition,
-  splitDefinition,
+  splitFrontmatter,
 } from "../src/core/schema";
 
 const person = `---
@@ -37,38 +37,30 @@ actions:
     tag: inbox
 ---
 Docs about the type.
-
-%% shelftype:template %%
-
-# Notes
-
-%% shelftype:embed %%
-\`field:first_name\`
-
-\`\`\`dataview
-LIST
-\`\`\`
 `;
 
-describe("splitDefinition", () => {
-  it("splits frontmatter and sections", () => {
-    const { frontmatter, sections } = splitDefinition(person);
+describe("splitFrontmatter", () => {
+  it("splits frontmatter from the body", () => {
+    const { frontmatter, body } = splitFrontmatter(person);
     expect(frontmatter).toContain("label: Person");
-    expect(sections.template).toBe("# Notes");
-    expect(sections.embed).toBe("`field:first_name`\n\n```dataview\nLIST\n```");
+    expect(body).toBe("Docs about the type.\n");
   });
 
-  it("keeps a horizontal rule inside a section", () => {
-    const { sections } = splitDefinition(
-      "---\na: 1\n---\n%% shelftype:template %%\none\n\n---\n\ntwo\n",
-    );
-    expect(sections.template).toBe("one\n\n---\n\ntwo");
+  it("leaves a file with no frontmatter whole", () => {
+    expect(splitFrontmatter("one\n\n---\n\ntwo")).toEqual({
+      frontmatter: null,
+      body: "one\n\n---\n\ntwo",
+    });
   });
 });
 
 describe("parseTypeDefinition", () => {
   it("parses a full definition with defaults filled in", () => {
-    const { type, problems } = parseTypeDefinition(person, "person", parse);
+    const { type, problems } = parseTypeDefinition(person, "person", parse, {
+      template: "\n# Notes\n\n---\n\nmore\n\n",
+      header: "`field:first_name`\n",
+      footer: "```dataview\nLIST\n```\n",
+    });
     expect(problems).toEqual([]);
     expect(type).toMatchObject({
       name: "person",
@@ -78,7 +70,10 @@ describe("parseTypeDefinition", () => {
       tags: ["inbox"],
       folder: "objects/people",
       form: ["first_name"],
-      template: "# Notes",
+      // Parts are trimmed; a rule inside one is kept.
+      template: "# Notes\n\n---\n\nmore",
+      header: "`field:first_name`",
+      footer: "```dataview\nLIST\n```",
     });
     expect(type?.fields[0]).toMatchObject({
       name: "first_name",
@@ -141,6 +136,19 @@ actions:
     expect(problems.join("\n")).toMatch(/relation only works on a periodic/);
     expect(problems.join("\n")).toMatch(/"zzz" is not an editable field/);
     expect(problems.join("\n")).toMatch(/remove-tag needs a tag/);
+  });
+
+  it("has empty parts when their files are missing", () => {
+    const { type } = parseTypeDefinition(person, "person", parse);
+    expect([type?.template, type?.header, type?.footer]).toEqual(["", "", ""]);
+  });
+
+  it("ignores frontmatter in the template, and says so", () => {
+    const { type, problems } = parseTypeDefinition(person, "person", parse, {
+      template: "---\ntags: [x]\n---\n\n# Notes\n",
+    });
+    expect(type?.template).toBe("# Notes");
+    expect(problems.join("\n")).toMatch(/template\.md has frontmatter/);
   });
 
   it("rejects a file with no frontmatter or a bad name", () => {

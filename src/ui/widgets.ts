@@ -2,7 +2,8 @@
  * Inline widgets: field editors and action buttons that live in rendered
  * markdown and read and write the frontmatter of the note they appear on.
  *
- * Two spellings, usable in a type's embed or in any note of the type:
+ * Two spellings, usable in a type's header or footer, or in any note of the
+ * type:
  *
  *   `field:first_name`   `action:remove-from-inbox`      (inline code)
  *
@@ -11,7 +12,7 @@
  *   label: Emails
  *   ```
  *
- * The widget comes from the field's type, so the embed never restates it.
+ * The widget comes from the field's type, so nothing restates it.
  */
 import {
   App,

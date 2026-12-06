@@ -14,11 +14,3 @@ fields:
   - name: share
     type: boolean
 ---
-
-%% shelftype:embed %%
-
-## Publishing
-
-```shelftype
-fields: [slug, published_at, share]
-```

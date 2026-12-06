@@ -27,7 +27,9 @@ export class ShelftypeSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Types folder")
-      .setDesc("Each Markdown file in this folder defines one type.")
+      .setDesc(
+        "Each folder in here defines one type: type.md, and optionally template.md, header.md and footer.md.",
+      )
       .addText(text =>
         text
           .setPlaceholder(DEFAULT_SETTINGS.typesFolder)

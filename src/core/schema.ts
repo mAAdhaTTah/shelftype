@@ -1,17 +1,18 @@
 /**
  * The type-definition format.
  *
- * A type is one markdown file. Its frontmatter is the schema (plain data, see
- * `RawTypeDef`), and its body holds two optional sections, each introduced by
- * an Obsidian comment on its own line:
+ * A type is a folder of markdown files, named after the type:
  *
- *     %% shelftype:template %%   the body every new object starts from
- *     %% shelftype:embed %%      content shown at the foot of every object
+ *     person/type.md       frontmatter is the schema (plain data); the body
+ *                          is free-form documentation
+ *     person/template.md   the body every new object starts from
+ *     person/header.md     content shown above every object's own content
+ *     person/footer.md     content shown below it
  *
- * Anything before the first marker is free-form documentation.
+ * Only `type.md` is required.
  *
- * This module is pure: it turns the text of a definition file into a
- * validated `TypeDef` and a list of problems, and knows nothing of Obsidian.
+ * This module is pure: it turns the text of those files into a validated
+ * `TypeDef` and a list of problems, and knows nothing of Obsidian.
  */
 
 export const FIELD_TYPES = [
@@ -122,9 +123,18 @@ export interface TypeDef {
   /** Names of the fields the creation form asks for. */
   form: string[];
   actions: ActionDef[];
+  /** The body of a new object. */
   template: string;
-  embed: string;
+  /** Content shown above an object's own content. */
+  header: string;
+  /** Content shown below it. */
+  footer: string;
 }
+
+/** The files that sit beside `type.md`, by what they are for. */
+export const PART_NAMES = ["template", "header", "footer"] as const;
+export type PartName = (typeof PART_NAMES)[number];
+export type TypeParts = Partial<Record<PartName, string>>;
 
 export interface ParsedTypeDef {
   type: TypeDef | null;
@@ -151,31 +161,22 @@ export function humanize(name: string): string {
 }
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-const MARKER_RE = /^%%\s*shelftype:([a-z]+)\s*%%[ \t]*$/;
 
-/** Split a definition file into its frontmatter text and named sections. */
-export function splitDefinition(text: string): {
+/** Split a markdown file into its frontmatter text and its body. */
+export function splitFrontmatter(text: string): {
   frontmatter: string | null;
-  sections: Record<string, string>;
+  body: string;
 } {
   const match = FRONTMATTER_RE.exec(text);
-  const body = match ? text.slice(match[0].length) : text;
-  const sections: Record<string, string[]> = {};
-  let current: string[] | null = null;
-  for (const line of body.split(/\r?\n/)) {
-    const marker = MARKER_RE.exec(line);
-    if (marker?.[1]) {
-      current = sections[marker[1]] = [];
-    } else {
-      current?.push(line);
-    }
-  }
-  const out: Record<string, string> = {};
-  for (const [key, lines] of Object.entries(sections)) {
-    out[key] = lines.join("\n").replace(/^\n+/, "").replace(/\s+$/, "");
-  }
-  return { frontmatter: match ? (match[1] ?? "") : null, sections: out };
+  return {
+    frontmatter: match ? (match[1] ?? "") : null,
+    body: match ? text.slice(match[0].length) : text,
+  };
 }
+
+/** Tidy a part file: no blank lines at the start, no whitespace at the end. */
+const trimPart = (text: string): string =>
+  text.replace(/^(?:[ \t]*\r?\n)+/, "").replace(/\s+$/, "");
 
 function parseOptions(
   raw: unknown,
@@ -367,19 +368,21 @@ const stringList = (raw: unknown): string[] =>
     .filter((v): v is string => v !== undefined);
 
 /**
- * Parse the text of a type-definition file.
+ * Parse a type definition.
  *
- * @param text the whole file
- * @param basename the file's name without extension, the default type name
+ * @param text the whole of `type.md`
+ * @param folderName the type folder's name, the default type name
  * @param parseYaml a YAML parser (Obsidian's in the app)
+ * @param parts the text of the files beside `type.md`
  */
 export function parseTypeDefinition(
   text: string,
-  basename: string,
+  folderName: string,
   parseYaml: (yaml: string) => unknown,
+  parts: TypeParts = {},
 ): ParsedTypeDef {
   const problems: string[] = [];
-  const { frontmatter, sections } = splitDefinition(text);
+  const { frontmatter } = splitFrontmatter(text);
   if (frontmatter === null) {
     return { type: null, problems: ["no frontmatter"] };
   }
@@ -396,7 +399,7 @@ export function parseTypeDefinition(
     return { type: null, problems: ["frontmatter must be a mapping"] };
   }
 
-  const name = str(raw.name) ?? basename;
+  const name = str(raw.name) ?? folderName;
   if (!NAME_RE.test(name)) {
     return {
       type: null,
@@ -417,9 +420,19 @@ export function parseTypeDefinition(
     fields: parseFields(raw.fields, "type", problems),
     form: [],
     actions: parseActions(raw.actions, problems),
-    template: sections.template ?? "",
-    embed: sections.embed ?? "",
+    template: "",
+    header: trimPart(parts.header ?? ""),
+    footer: trimPart(parts.footer ?? ""),
   };
+  // A new object's frontmatter comes from the fields, so the template is
+  // body only. A frontmatter block in it would end up as a second one.
+  const template = splitFrontmatter(parts.template ?? "");
+  if (template.frontmatter !== null) {
+    problems.push(
+      "template.md has frontmatter, which is ignored: a new note's frontmatter comes from the type's fields",
+    );
+  }
+  type.template = trimPart(template.body);
   const description = str(raw.description);
   if (description !== undefined) type.description = description;
   const icon = str(raw.icon);

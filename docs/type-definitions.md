@@ -1,39 +1,35 @@
 # Type definitions
 
-A type is one Markdown file in the types folder (`_meta/types` unless changed
-in settings). The file's name is the type's name. The format is plain data:
-there is no scripting in it. Expect it to change while real types are
-converted to it; the parser lives in `src/core/schema.ts` and reports
-problems instead of failing, so a half-right file still loads what it can.
-Problems are listed in Shelftype's settings and in the developer console.
+A type is a folder in the types folder (`_meta/types` unless changed in
+settings), named after the type. The format is plain data: there is no
+scripting in it. Expect it to change while real types are converted to it;
+the parser lives in `src/core/schema.ts` and reports problems instead of
+failing, so a half-right definition still loads what it can. Problems are
+listed in Shelftype's settings and in the developer console.
 
-## The file
+## The folder
 
-```markdown
----
-(the schema, in YAML)
----
-
-Anything here is documentation for people reading the file.
-
-%% shelftype:template %%
-
-(the body every new note of this type starts from)
-
-%% shelftype:embed %%
-
-(content shown at the foot of every note of this type)
+```
+_meta/types/person/
+  type.md        frontmatter is the schema; the body is notes for people
+  template.md    the body every new note of this type starts from
+  header.md      shown above the content of every note of this type
+  footer.md      shown below it
 ```
 
-The two markers are Obsidian comments on a line of their own. Both sections
-are optional. They are ordinary Markdown, so they can be written and
-previewed in Obsidian.
+Only `type.md` is required. The other three are ordinary Markdown with one
+job each, so they can be written and previewed in Obsidian.
+
+`template.md` is body only. A new note's frontmatter comes from the type's
+fields, so frontmatter in `template.md` is ignored and reported as a problem.
+
+Changes to any of these files take effect when the file is saved.
 
 ## Schema keys
 
 | Key           | Meaning                                                                                 |
 | ------------- | --------------------------------------------------------------------------------------- |
-| `name`        | Identifier used in command IDs and on the CLI. Defaults to the file name.               |
+| `name`        | Identifier used in command IDs and on the CLI. Defaults to the folder name.             |
 | `label`       | Name shown to people. Defaults to the name, capitalised.                                |
 | `plural`      | Plural of the label.                                                                    |
 | `description` | One line on what the type is for. Shown by `shelftype:describe`.                        |
@@ -87,7 +83,7 @@ It does not have to be a type Shelftype knows about.
 
 ## Placeholders
 
-The body template, the filename pattern and string defaults may contain:
+`template.md`, the filename pattern and string defaults may contain:
 
 | Placeholder       | Becomes                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------- |
@@ -104,7 +100,8 @@ characters a file name cannot hold become `-`, so a title of `1:1 Sam` gives
 
 ## Templater
 
-A body template may contain Templater tags (`<% ... %>`). Shelftype fills its
+`template.md` may contain Templater tags (`<% ... %>`), including calls to
+your own `tp.user` scripts. Shelftype fills its
 own placeholders and writes the frontmatter first, then hands the note to
 Templater if it is installed. If it is not, Shelftype shows a notice and
 leaves the tags in place.
@@ -139,14 +136,16 @@ periodic. It does not matter what created the file: Calendar, Periodic Notes,
 the file explorer, a sync client, or an agent writing to disk. A file that
 already has content is left alone. This can be turned off in settings.
 
-## Embeds and widgets
+## Headers, footers and widgets
 
-The embed section is rendered at the foot of every note that has the type,
-in reading view and in the editor. It is not written into the note. Queries
-in it (Dataview and the like) see the note as the current file.
+`header.md` is rendered above the content of every note that has the type,
+below the title and properties. `footer.md` is rendered below the content.
+Both show in reading view and in the editor, and neither is written into the
+note. Queries in them (Dataview and the like) see the note as the current
+file.
 
-Widgets edit the note's frontmatter in place. They work in an embed, and
-also in the body of any note that has the type: blocks everywhere, the
+Widgets edit the note's frontmatter in place. They work in a header or
+footer, and also in the body of any note that has the type: blocks everywhere, the
 inline spelling in reading view only.
 
 ````markdown
@@ -209,7 +208,7 @@ tag order alone decides.
 - _Fields_ are the union, in type order. When two types define a field with
   the same name, the earlier type's definition wins, so the primary type has
   the last word on any clash.
-- _Embeds_ are all shown, one after another, in type order.
+- _Headers and footers_ are all shown, each stacked in type order.
 - _Widgets_ bind to the combined fields, so a widget for a mixin's field
   works on any note that has the mixin.
 - _Actions_ are the union by `id`; the earlier type's action wins a clash.
@@ -220,7 +219,8 @@ both belong to the type it was created as, which is its primary type:
 
 - _Path._ Creation uses the primary type's `folder` and `filename`. Adding a
   type later never moves or renames the note.
-- _Body template._ Used once, at creation, from the type being created.
+- _Body template._ `template.md` is used once, at creation, from the type
+  being created.
   Adding a type later never touches the body.
 - _Apply on create._ An empty note takes the type of the folder it appeared
   in.

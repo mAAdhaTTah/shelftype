@@ -28,47 +28,5 @@ form: []
 
 A daily note. An empty note created in `objects/daily` (by Calendar, by
 Periodic Notes, or by anything else) gets this body, and its `previous`,
-`next` and `week` links are set. The last line of the body is a Templater
-tag, which Templater runs after Shelftype has filled in the rest.
-
-%% shelftype:template %%
-
-# Daily Planning: {{date}}
-
-## Mood
-
-## Meals
-
-### Breakfast
-
-### Lunch
-
-### Snack
-
-### Dinner
-
-## Goals
-
-- Topics
-  - Personal
-  - Household
-  - Ollie
-  - DSA
-  - Poker
-
----
-
-## Review
-
----
-
-## Schedule
-
-```gEvent
-date: {{date}}
-type: day
-hourRange: [8, 23]
-```
-
-Written on a <% tp.date.now("dddd") %>.
-<%* tp.hooks.on_all_templates_executed(() => window.BCAPI?.refresh()) _%>
+`next` and `week` links are set. The last lines of `template.md` are
+Templater tags, which Templater runs after Shelftype has filled in the rest.

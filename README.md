@@ -18,11 +18,19 @@ The name nods to Anytype.
 
 ## What a type looks like
 
-A type is one Markdown file in the types folder (`_meta/types` by default).
-Its frontmatter is the schema. Its body holds the template for new notes and
-the content embedded on every note of the type.
+A type is a folder in the types folder (`_meta/types` by default):
 
-````markdown
+```
+_meta/types/interaction/
+  type.md        the schema, as frontmatter
+  template.md    the body a new note starts from
+  header.md      shown above every interaction's content
+  footer.md      shown below it
+```
+
+Only `type.md` is required. Here is one:
+
+```markdown
 ---
 label: Interaction
 folder: objects/interactions
@@ -50,13 +58,11 @@ actions:
     do: remove-tag
     tag: inbox
 ---
+```
 
-%% shelftype:template %%
+And its `footer.md`:
 
-# Notes
-
-%% shelftype:embed %%
-
+````markdown
 ## Summary
 
 ```shelftype
@@ -68,14 +74,14 @@ action: remove-from-inbox
 ```
 ````
 
-From that one file you get:
+From that folder you get:
 
 - A **New interaction** command that opens a form and creates the note at
   `objects/interactions/<date> <title>.md`, tagged `inbox` and `interaction`.
 - `obsidian shelftype:new:interaction title=... participants=...`, which does
   the same with no form.
-- The embed at the foot of every interaction, in reading view and in the
-  editor, with a text area bound to `summary` and a working button.
+- The footer below every interaction, in reading view and in the editor,
+  with a text area bound to `summary` and a working button.
 - The type applied to any empty note that appears in `objects/interactions`.
 
 [docs/type-definitions.md](docs/type-definitions.md) is the full reference,
@@ -90,7 +96,7 @@ In Obsidian:
 - **New &lt;type&gt;**, one per type, and **New object…** to pick a type.
 - **Edit this object's fields** opens a form with every field of the note.
 - **Add a type to this note…** gives an existing note another type.
-- **Reload type definitions**. Definitions also reload when a file in the
+- **Reload type definitions**. Definitions also reload when anything in the
   types folder changes.
 
 On the Obsidian CLI (desktop, Obsidian 1.12.2 or later):
@@ -115,12 +121,12 @@ prints the path of the new note, or a line starting `Error:`.
   type marked `periodic: daily` reads them from its settings. Leave Periodic
   Notes' template setting empty and Shelftype fills the note in when it
   appears, whether Calendar, Periodic Notes or anything else created it.
-- **Templater** is the escape hatch. A body template may contain Templater
+- **Templater** is the escape hatch. `template.md` may contain Templater
   tags. Shelftype fills its own placeholders first, so field values are fixed,
   then hands the note to Templater. Without Templater it warns and leaves the
   tags in place.
-- **Dataview** and similar query blocks work inside an embed, and see the
-  note they are shown on as the current note.
+- **Dataview** and similar query blocks work inside a header or footer, and
+  see the note they are shown on as the current note.
 
 ## Installing it into a vault
 

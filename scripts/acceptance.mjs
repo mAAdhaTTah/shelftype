@@ -69,10 +69,10 @@ const ev = code => {
       });
       return leaf.view;
     };
-    const embedOf = (view, path) =>
+    const embedOf = (view, path, position = "footer") =>
       until(() => {
-        const sizer = view.getMode() === "preview" ? ".markdown-preview-sizer > .mod-footer" : ".cm-sizer";
-        return view.contentEl.querySelector(sizer + ' > .shelftype-embed[data-path="' + CSS.escape(path) + '"]');
+        const parent = view.getMode() === "preview" ? ".markdown-preview-sizer > .mod-" + position : ".cm-sizer";
+        return view.contentEl.querySelector(parent + " > .shelftype-" + position + '[data-path="' + CSS.escape(path) + '"]');
       });
     const activeEmbed = () => {
       const view = app.workspace.activeLeaf.view;
@@ -163,8 +163,10 @@ const cleanup = () =>
         await app.vault.modify(file, content);
       }
     }
-    const gadgets = app.vault.getAbstractFileByPath("objects/gadgets");
-    if (gadgets && gadgets.children.length === 0) await app.vault.delete(gadgets, true);
+    for (const path of ["objects/gadgets", "_meta/types/gadget"]) {
+      const folder = app.vault.getAbstractFileByPath(path);
+      if (folder) await app.vault.delete(folder, true);
+    }
     await sleep(300);
   `);
 
@@ -834,6 +836,54 @@ const main = async () => {
     true,
   );
 
+  for (const mode of ["source", "preview"]) {
+    const label = mode === "source" ? "editor" : "reading view";
+    const header = ev(`
+      const view = await openNote("${multi}", "${mode}");
+      const el = await embedOf(view, "${multi}", "header");
+      const footer = await embedOf(view, "${multi}");
+      if (!el || !footer) return { found: [!!el, !!footer] };
+      await until(() => el.querySelector('[data-field="slug"] input'));
+      await sleep(1500);
+      const now = await embedOf(view, "${multi}", "header");
+      const root = view.contentEl.querySelector("${mode}" === "preview" ? ".markdown-preview-view" : ".cm-scroller");
+      const top = e => Math.round(e.getBoundingClientRect().top);
+      const bottom = e => Math.round(e.getBoundingClientRect().bottom);
+      const properties = root.querySelector(".metadata-container");
+      return {
+        sections: [...now.querySelectorAll(".shelftype-embed-section")].map(s => s.dataset.type),
+        text: now.innerText.trim(),
+        visible: now.isConnected && now.offsetHeight > 10 && now.offsetWidth > 100,
+        belowProperties: top(now) >= bottom(properties) - 1,
+        aboveFooter: bottom(now) <= top(footer) + 1,
+        aboveText: "${mode}" === "preview" || bottom(now) <= top(root.querySelector(".cm-contentContainer")) + 1,
+      };
+    `);
+    expectEqual(
+      `header (${label}): shown below the properties and above the content`,
+      header,
+      {
+        sections: ["web"],
+        text: "Web page:",
+        visible: true,
+        belowProperties: true,
+        aboveFooter: true,
+        aboveText: true,
+      },
+    );
+  }
+  ev(`
+    const view = app.workspace.activeLeaf.view;
+    const el = await embedOf(view, "${multi}", "header");
+    type(el.querySelector('[data-field="slug"] input'), "writing/from-header");
+  `);
+  await waitFor(() => frontmatter(multi).slug === "writing/from-header");
+  expectEqual(
+    "header: a widget in it writes to frontmatter",
+    frontmatter(multi).slug,
+    "writing/from-header",
+  );
+
   const edit = ev(`
     await openNote("${multi}", "preview");
     app.commands.executeCommandById("shelftype:edit-object");
@@ -864,23 +914,24 @@ const main = async () => {
       first_name: "Form",
       last_name: "Person",
       share: true,
-      company: "Acme",
       slug: "writing/form-person",
+      company: "Acme",
     },
   );
 
   // ---------------------------------------------------------------------
   group("Changing a type definition");
-  const gadget = "_meta/types/gadget.md";
-  created.push(gadget, "objects/gadgets/Widget.md");
-  ev(
-    `await app.vault.create("${gadget}", "---\\nfolder: objects/gadgets\\nfilename: \\"{{name}}\\"\\nfields:\\n  - name: name\\n    required: true\\n---\\n");`,
-  );
+  const gadget = "_meta/types/gadget/type.md";
+  created.push("objects/gadgets/Widget.md", "objects/gadgets/Gizmo.md");
+  ev(`
+    await app.vault.createFolder("_meta/types/gadget");
+    await app.vault.create("${gadget}", "---\\nfolder: objects/gadgets\\nfilename: \\"{{name}}\\"\\nfields:\\n  - name: name\\n    required: true\\n---\\n");
+  `);
   await waitFor(() =>
     obReadOnly("help", "shelftype:new:gadget").includes("name=<text>"),
   );
   check(
-    "a new definition file gets a CLI command and an app command without a reload",
+    "a new type folder gets a CLI command and an app command without a reload",
     obReadOnly("help", "shelftype:new:gadget").includes("name=<text>") &&
       ev(`return !!app.commands.commands["shelftype:new-gadget"]`),
     obReadOnly("help", "shelftype:new:gadget"),
@@ -893,7 +944,7 @@ const main = async () => {
     obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
   );
   check(
-    "editing the definition changes the command's flags",
+    "editing type.md changes the command's flags",
     obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
     obReadOnly("help", "shelftype:new:gadget"),
   );
@@ -908,9 +959,25 @@ const main = async () => {
       { tags: ["gadget"], name: "Widget", weight: 2.5 },
     ],
   );
-  ev(`await app.vault.delete(app.vault.getAbstractFileByPath("${gadget}"));`);
+  ev(
+    `await app.vault.create("_meta/types/gadget/template.md", "# {{name}}\\n");`,
+  );
+  await waitFor(() =>
+    ev(
+      `return app.plugins.plugins.shelftype.registry.get("gadget")?.template === "# {{name}}"`,
+    ),
+  );
+  ob("shelftype:new:gadget", "name=Gizmo");
+  expectEqual(
+    "adding template.md gives new objects that body",
+    body("objects/gadgets/Gizmo.md").trim(),
+    "# Gizmo",
+  );
+  ev(
+    `await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/gadget"), true);`,
+  );
   check(
-    "deleting the definition removes its commands",
+    "deleting the type folder removes its commands",
     (await waitFor(
       () => !obReadOnly("help").includes("shelftype:new:gadget"),
     )) && ev(`return !app.commands.commands["shelftype:new-gadget"]`),

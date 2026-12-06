@@ -1,8 +1,11 @@
-/* Embedded content at the foot of a typed note. */
-.shelftype-embed {
+/* Embedded content above and below a typed note's own content. */
+.shelftype-footer {
   margin-top: var(--size-4-8);
   padding-top: var(--size-4-4);
   border-top: 1px solid var(--background-modifier-border);
+}
+.shelftype-header {
+  margin-bottom: var(--size-4-4);
 }
 .cm-sizer > .shelftype-embed {
   /* Line the embed up with the editor's text column. */
@@ -12,7 +15,6 @@
   margin-right: auto;
   padding-left: var(--file-margins);
   padding-right: var(--file-margins);
-  padding-bottom: var(--size-4-8);
 }
 .is-readable-line-width .cm-sizer > .shelftype-embed {
   padding-left: 0;
@@ -116,13 +118,13 @@
 
 /*
  * The editor pads the end of the note so it can scroll past its last line.
- * With an embed below, that padding would be a screen-high gap between the
- * note and its embed, so it moves to after the embed.
+ * With a footer below, that padding would be a screen-high gap between the
+ * note and the footer, so it moves to after the footer.
  */
-.cm-sizer.shelftype-has-embed > .cm-contentContainer > .cm-content {
+.cm-sizer.shelftype-has-footer > .cm-contentContainer > .cm-content {
   padding-bottom: var(--size-4-8) !important;
 }
-.cm-sizer.shelftype-has-embed > .shelftype-embed {
+.cm-sizer.shelftype-has-footer > .shelftype-footer {
   margin-top: 0;
   padding-bottom: 30vh;
 }
