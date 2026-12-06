@@ -1,0 +1,10 @@
+{
+  "showGettingStartedBanner": false,
+  "hasMigratedDailyNoteSettings": true,
+  "hasMigratedWeeklyNoteSettings": true,
+  "daily": { "folder": "objects/daily", "template": "", "enabled": true, "format": "" },
+  "weekly": { "folder": "objects/weekly", "template": "", "enabled": true, "format": "" },
+  "monthly": { "format": "", "template": "", "folder": "", "enabled": false },
+  "quarterly": { "format": "", "template": "", "folder": "", "enabled": false },
+  "yearly": { "format": "", "template": "", "folder": "", "enabled": false }
+}

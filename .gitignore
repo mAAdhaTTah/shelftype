@@ -1,0 +1,17 @@
+.vscode
+*.iml
+.idea
+node_modules
+dist
+*.map
+.DS_Store
+
+# The test vault. Shelftype is built into it, and third-party plugins are
+# downloaded by `npm run vault:setup`; neither is committed.
+vault/.obsidian/workspace.json
+vault/.obsidian/workspace-mobile.json
+vault/.obsidian/plugins/*/main.js
+vault/.obsidian/plugins/*/styles.css
+vault/.obsidian/plugins/*/manifest.json
+vault/.obsidian/plugins/shelftype/data.json
+vault/.trash

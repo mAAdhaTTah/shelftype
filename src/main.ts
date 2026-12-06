@@ -1,0 +1,269 @@
+import {
+  debounce,
+  FuzzySuggestModal,
+  MarkdownView,
+  Notice,
+  Plugin,
+  TFile,
+} from "obsidian";
+import { registerCli } from "./cli";
+import {
+  inputFields,
+  isCreatable,
+  mergeFields,
+  type FieldDef,
+  type TypeDef,
+} from "./core/schema";
+import { ObjectExistsError, ObjectService } from "./objects";
+import { TypeRegistry } from "./registry";
+import {
+  DEFAULT_SETTINGS,
+  ShelftypeSettingTab,
+  type ShelftypeSettings,
+} from "./settings";
+import { EmbedManager } from "./ui/embed";
+import type { EditorHost } from "./ui/fieldEditor";
+import { FormModal } from "./ui/formModal";
+import { registerWidgets } from "./ui/widgets";
+
+class TypeSuggestModal extends FuzzySuggestModal<TypeDef> {
+  constructor(
+    plugin: ShelftypePlugin,
+    private types: TypeDef[],
+    private choose: (type: TypeDef) => void,
+  ) {
+    super(plugin.app);
+  }
+  getItems(): TypeDef[] {
+    return this.types;
+  }
+  getItemText(type: TypeDef): string {
+    return type.label;
+  }
+  onChooseItem(type: TypeDef): void {
+    this.choose(type);
+  }
+}
+
+export default class ShelftypePlugin extends Plugin {
+  settings: ShelftypeSettings = DEFAULT_SETTINGS;
+  registry!: TypeRegistry;
+  objects!: ObjectService;
+  private embeds!: EmbedManager;
+  private host!: EditorHost;
+  /** IDs of the per-type commands currently registered. */
+  private typeCommands = new Set<string>();
+
+  async onload(): Promise<void> {
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...((await this.loadData()) as Partial<ShelftypeSettings> | null),
+    };
+    this.registry = new TypeRegistry(this.app, () => this.settings.typesFolder);
+    this.objects = new ObjectService(this.app, this.registry);
+    this.host = {
+      app: this.app,
+      linkCandidates: field => {
+        const target = field.to ? this.registry.get(field.to) : undefined;
+        return target
+          ? this.objects.notesOf(target)
+          : this.app.vault.getMarkdownFiles();
+      },
+    };
+    this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
+    this.addSettingTab(new ShelftypeSettingTab(this.app, this));
+
+    registerWidgets(this, {
+      app: this.app,
+      objects: this.objects,
+      registry: this.registry,
+      host: this.host,
+    });
+
+    this.addCommand({
+      id: "new-object",
+      name: "New object…",
+      callback: () =>
+        new TypeSuggestModal(
+          this,
+          this.registry.all().filter(isCreatable),
+          type => this.openCreateForm(type),
+        ).open(),
+    });
+    this.addCommand({
+      id: "edit-object",
+      name: "Edit this object's fields",
+      checkCallback: checking => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || this.objects.typesOf(file).length === 0) return false;
+        if (!checking) this.openEditForm(file);
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "add-type",
+      name: "Add a type to this note…",
+      checkCallback: checking => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || file.extension !== "md") return false;
+        if (!checking) {
+          const has = new Set(this.objects.typesOf(file).map(t => t.name));
+          new TypeSuggestModal(
+            this,
+            this.registry.all().filter(t => !has.has(t.name)),
+            type => void this.objects.addType(type, file),
+          ).open();
+        }
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "reload-types",
+      name: "Reload type definitions",
+      callback: async () => {
+        await this.registry.load();
+        new Notice(`Shelftype loaded ${this.registry.all().length} types.`);
+      },
+    });
+
+    this.registerEvent(this.registry.on("change", () => this.onTypesChanged()));
+
+    // Everything that reads the vault waits for it to finish loading. That
+    // also keeps apply-on-create from seeing the files that already exist,
+    // which Obsidian announces as created while it starts.
+    this.app.workspace.onLayoutReady(async () => {
+      await this.registry.load();
+      registerCli(this, {
+        app: this.app,
+        objects: this.objects,
+        registry: this.registry,
+      });
+      this.registry.watch(ref => this.registerEvent(ref));
+      this.registerEvent(
+        this.app.vault.on("create", file => {
+          if (this.settings.applyOnCreate && file instanceof TFile) {
+            void this.objects.onFileCreated(file);
+          }
+        }),
+      );
+
+      const refresh = debounce(() => this.embeds.refreshAll(), 50, true);
+      this.registerEvent(this.app.workspace.on("layout-change", refresh));
+      this.registerEvent(this.app.workspace.on("file-open", refresh));
+      this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
+      this.registerEvent(this.app.metadataCache.on("changed", refresh));
+      this.registerEvent(this.registry.on("change", refresh));
+      refresh();
+    });
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  /** Keep one "New <type>" command per creatable type. */
+  private onTypesChanged(): void {
+    const wanted = new Map(
+      this.registry
+        .all()
+        .filter(isCreatable)
+        .map(type => [`new-${type.name}`, type]),
+    );
+    for (const id of this.typeCommands) {
+      if (!wanted.has(id)) {
+        this.removeCommand(id);
+        this.typeCommands.delete(id);
+      }
+    }
+    for (const [id, type] of wanted) {
+      // Registering again replaces the command, picking up a new label.
+      this.addCommand({
+        id,
+        name: `New ${type.label.toLowerCase()}`,
+        callback: () => {
+          const current = this.registry.get(type.name);
+          if (current) this.openCreateForm(current);
+        },
+      });
+      this.typeCommands.add(id);
+    }
+    for (const [path, problems] of this.registry.problems) {
+      console.warn(`Shelftype: ${path}: ${problems.join("; ")}`);
+    }
+  }
+
+  /** The form that creates an object: the type's form fields, then create. */
+  openCreateForm(
+    type: TypeDef,
+    values: Record<string, unknown> = {},
+  ): FormModal {
+    const fields: FieldDef[] = [];
+    if (type.periodic) {
+      fields.push({
+        name: "date",
+        type: "date",
+        label: "Date",
+        required: true,
+        description: `Any date in the ${type.label.toLowerCase()} note's period.`,
+      });
+      values = { date: window.moment().format("YYYY-MM-DD"), ...values };
+    }
+    for (const field of inputFields(type)) {
+      if (type.periodic && field.name === "date") continue;
+      if (type.form.includes(field.name)) fields.push(field);
+    }
+    const modal = new FormModal(this.app, this.host, {
+      title: `New ${type.label.toLowerCase()}`,
+      submitLabel: "Create",
+      fields,
+      values,
+      onSubmit: async submitted => {
+        const { date, ...rest } = submitted;
+        const options =
+          type.periodic && typeof date === "string" ? { date } : {};
+        let file: TFile;
+        try {
+          file = await this.objects.create(
+            type,
+            type.periodic ? rest : submitted,
+            options,
+          );
+        } catch (error) {
+          // A periodic note that exists is simply opened, as Calendar does.
+          if (!(error instanceof ObjectExistsError) || !type.periodic) {
+            throw error;
+          }
+          const existing = this.app.vault.getAbstractFileByPath(error.path);
+          if (!(existing instanceof TFile)) throw error;
+          file = existing;
+        }
+        await this.app.workspace.getLeaf(false).openFile(file);
+      },
+    });
+    modal.open();
+    return modal;
+  }
+
+  /** The form that edits an object: every input field of all its types. */
+  openEditForm(file: TFile): FormModal {
+    const fields = mergeFields(this.objects.typesOf(file)).filter(
+      f => !f.relation,
+    );
+    const frontmatter =
+      this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    const modal = new FormModal(this.app, this.host, {
+      title: `Edit ${file.basename}`,
+      submitLabel: "Save",
+      fields,
+      values: { ...frontmatter },
+      onSubmit: values => this.objects.setFields(file, values),
+    });
+    modal.open();
+    return modal;
+  }
+
+  /** The active Markdown view, for tests and debugging. */
+  get activeView(): MarkdownView | null {
+    return this.app.workspace.getActiveViewOfType(MarkdownView);
+  }
+}

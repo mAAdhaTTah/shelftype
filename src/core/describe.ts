@@ -1,0 +1,194 @@
+/**
+ * What the CLI says about types. Pure, so the wording is unit-tested and an
+ * agent's view of a type cannot drift from the schema.
+ */
+import { inputFields, type FieldDef, type TypeDef } from "./schema";
+import { valueHint } from "./values";
+
+export interface FlagSpec {
+  value?: string;
+  description: string;
+  required?: boolean;
+}
+
+const fieldSummary = (field: FieldDef): string => {
+  const kind =
+    field.type === "list"
+      ? `list of ${field.of?.type === "link" && field.of.to ? `links to ${field.of.to}` : (field.of?.type ?? "text")}`
+      : field.type === "link" && field.to
+        ? `link to ${field.to}`
+        : field.type;
+  return field.description
+    ? `${field.label} (${kind}). ${field.description}`
+    : `${field.label} (${kind})`;
+};
+
+/** The flags of `shelftype:new:<type>`. */
+export function newObjectFlags(type: TypeDef): Record<string, FlagSpec> {
+  const flags: Record<string, FlagSpec> = {};
+  if (type.periodic) {
+    flags.date = {
+      value: "<YYYY-MM-DD>",
+      description: `Any date in the ${type.label.toLowerCase()} note's period (default: today)`,
+    };
+  }
+  for (const field of inputFields(type)) {
+    if (type.periodic && field.name === "date") continue;
+    const flag: FlagSpec = { description: fieldSummary(field) };
+    // A boolean is a bare flag; everything else takes a value.
+    if (field.type !== "boolean") flag.value = `<${valueHint(field)}>`;
+    // A required field with a default need not be given.
+    if (field.required && field.default === undefined) flag.required = true;
+    flags[field.name] = flag;
+  }
+  for (const reserved of ["content", "open"]) {
+    if (reserved in flags) delete flags[reserved];
+  }
+  flags.content = {
+    value: "<markdown>",
+    description: "Text to add after the type's body template",
+  };
+  flags.open = { description: "Open the new note in Obsidian" };
+  return flags;
+}
+
+export function newObjectDescription(type: TypeDef): string {
+  const where = type.periodic
+    ? `named by its date`
+    : `at ${type.folder ? `${type.folder}/` : ""}${type.filename}.md`;
+  return `Create a new ${type.label.toLowerCase()} note ${where}, with no form. Prints the new path`;
+}
+
+const exampleValue = (field: FieldDef): string => {
+  switch (field.type) {
+    case "number":
+      return "1";
+    case "boolean":
+      return "true";
+    case "date":
+      return "2026-01-31";
+    case "datetime":
+      return '"2026-01-31 09:00"';
+    case "select":
+      return field.options?.[0]?.value ?? "value";
+    case "link":
+      return '"Note name"';
+    case "list":
+      return field.of?.type === "object"
+        ? `'[${exampleValue(field.of)}]'`
+        : field.of?.type === "link"
+          ? '"First note,Second note"'
+          : '"one,two"';
+    case "object":
+      return `{${(field.fields ?? [])
+        .map(
+          f =>
+            `"${f.name}":${JSON.stringify(exampleValue(f).replace(/^["']|["']$/g, ""))}`,
+        )
+        .join(",")}}`;
+    default:
+      return '"text"';
+  }
+};
+
+export function exampleCommand(type: TypeDef): string {
+  const fields = inputFields(type).filter(
+    f => !(type.periodic && f.name === "date"),
+  );
+  const shown = fields.filter(f => f.required || type.form.includes(f.name));
+  const parts = (shown.length > 0 ? shown : fields.slice(0, 2)).map(f =>
+    f.type === "boolean" ? f.name : `${f.name}=${exampleValue(f)}`,
+  );
+  if (type.periodic) parts.unshift("date=2026-01-31");
+  return [`obsidian shelftype:new:${type.name}`, ...parts].join(" ");
+}
+
+export function describeTypeJson(type: TypeDef, folder: string): unknown {
+  const fieldJson = (field: FieldDef): Record<string, unknown> => {
+    const out: Record<string, unknown> = {
+      name: field.name,
+      type: field.type,
+      label: field.label,
+    };
+    if (field.description) out.description = field.description;
+    if (field.required) out.required = true;
+    if (field.default !== undefined) out.default = field.default;
+    if (field.options) out.options = field.options.map(o => o.value);
+    if (field.to) out.to = field.to;
+    if (field.relation) out.computed = field.relation;
+    if (field.of) {
+      const { name: _name, label: _label, ...item } = fieldJson(field.of);
+      out.of = item;
+    }
+    if (field.fields) out.fields = field.fields.map(fieldJson);
+    if (field.type !== "tags" && !field.relation) {
+      out.value = valueHint(field);
+    }
+    return out;
+  };
+  return {
+    name: type.name,
+    label: type.label,
+    plural: type.plural,
+    ...(type.description ? { description: type.description } : {}),
+    tag: type.tag,
+    tags: [...new Set([...type.tags, type.tag])],
+    folder,
+    ...(type.periodic
+      ? { periodic: type.periodic }
+      : { filename: type.filename }),
+    fields: type.fields.filter(f => f.type !== "tags").map(fieldJson),
+    form: type.form,
+    actions: type.actions.map(a => ({ id: a.id, label: a.label, do: a.do })),
+    create: {
+      command: `shelftype:new:${type.name}`,
+      example: exampleCommand(type),
+    },
+  };
+}
+
+export function describeTypeText(type: TypeDef, folder: string): string {
+  const lines: string[] = [];
+  lines.push(`${type.name}: ${type.label} (plural: ${type.plural})`);
+  if (type.description) lines.push(type.description);
+  lines.push("");
+  lines.push(`Identified by tag: #${type.tag}`);
+  lines.push(
+    `New notes get tags: ${[...new Set([...type.tags, type.tag])].join(", ")}`,
+  );
+  lines.push(`Folder: ${folder || "(vault root)"}`);
+  lines.push(
+    type.periodic
+      ? `Filename: the ${type.periodic} period of the note's date`
+      : `Filename: ${type.filename}.md`,
+  );
+  lines.push("");
+  lines.push("Fields:");
+  for (const field of type.fields) {
+    if (field.type === "tags") continue;
+    const notes: string[] = [];
+    if (field.required) notes.push("required");
+    if (field.relation) notes.push(`set by Shelftype (${field.relation})`);
+    if (field.default !== undefined) {
+      notes.push(`default ${JSON.stringify(field.default)}`);
+    }
+    const hint = field.relation ? "" : `  value: ${valueHint(field)}`;
+    lines.push(
+      `  ${field.name}  ${fieldSummary(field)}${notes.length ? ` [${notes.join("; ")}]` : ""}${hint}`,
+    );
+  }
+  if (type.actions.length > 0) {
+    lines.push("");
+    lines.push("Actions (buttons on the note):");
+    for (const action of type.actions) {
+      lines.push(`  ${action.id}  ${action.label}`);
+    }
+  }
+  lines.push("");
+  lines.push("Create one:");
+  lines.push(`  ${exampleCommand(type)}`);
+  lines.push(
+    "Lists take comma-separated items or a JSON array; lists of objects and objects take JSON. Links take a note name.",
+  );
+  return lines.join("\n");
+}

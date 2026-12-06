@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: npm
+      - name: Install node_modules
+        run: npm ci
+      - name: Type-check
+        run: npm run test:types
+      - name: Lint
+        run: npm run test:lint
+      - name: Format check
+        run: npm run test:format
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Build
+        run: npm run build

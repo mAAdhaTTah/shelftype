@@ -1,0 +1,115 @@
+/* Embedded content at the foot of a typed note. */
+.shelftype-embed {
+  margin-top: var(--size-4-8);
+  padding-top: var(--size-4-4);
+  border-top: 1px solid var(--background-modifier-border);
+}
+.cm-sizer > .shelftype-embed {
+  /* Line the embed up with the editor's text column. */
+  max-width: var(--file-line-width);
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--file-margins);
+  padding-right: var(--file-margins);
+  padding-bottom: var(--size-4-8);
+}
+.is-readable-line-width .cm-sizer > .shelftype-embed {
+  padding-left: 0;
+  padding-right: 0;
+}
+.shelftype-embed-section + .shelftype-embed-section {
+  margin-top: var(--size-4-6);
+}
+
+/* Widgets. */
+.shelftype-inline {
+  display: inline-block;
+  vertical-align: baseline;
+}
+.shelftype-block {
+  margin: var(--size-4-3) 0;
+}
+.shelftype-block > .shelftype-widget-field + .shelftype-widget-field {
+  margin-top: var(--size-4-3);
+}
+.shelftype-widget-label {
+  font-weight: var(--font-semibold);
+  margin-bottom: var(--size-4-1);
+}
+.shelftype-block .shelftype-editor {
+  display: block;
+}
+.shelftype-block .shelftype-editor-text > input,
+.shelftype-block .shelftype-editor-link > input,
+.shelftype-editor textarea {
+  width: 100%;
+}
+.shelftype-editor textarea {
+  resize: vertical;
+}
+.shelftype-invalid input,
+.shelftype-invalid textarea {
+  border-color: var(--text-error);
+}
+.shelftype-missing {
+  color: var(--text-faint);
+  font-family: var(--font-monospace);
+  font-size: var(--font-smaller);
+}
+.shelftype-block > .shelftype-widget-action + .shelftype-widget-action {
+  margin-left: var(--size-4-2);
+}
+
+/* List and object editors. */
+.shelftype-list-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-1);
+}
+.shelftype-list-row > .shelftype-editor {
+  flex: 1;
+}
+.shelftype-list-row > .shelftype-editor > input {
+  width: 100%;
+}
+.shelftype-object {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+.shelftype-object-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 8em;
+}
+.shelftype-object-label {
+  font-size: var(--font-smaller);
+  color: var(--text-muted);
+}
+
+/* Forms. */
+.shelftype-form .shelftype-form-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--size-4-2);
+}
+.shelftype-form .shelftype-form-stacked > .setting-item-control {
+  justify-content: flex-start;
+}
+.shelftype-form .shelftype-form-stacked .shelftype-editor {
+  width: 100%;
+}
+.shelftype-form .shelftype-editor-text > input,
+.shelftype-form .shelftype-editor-link > input {
+  width: 16em;
+}
+.shelftype-form .shelftype-list-row .shelftype-editor > input {
+  width: 100%;
+}
+.shelftype-form-error {
+  color: var(--text-error);
+  min-height: 1.5em;
+}

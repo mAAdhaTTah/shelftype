@@ -21,6 +21,7 @@ The name nods to Anytype, one of the inspirations.
 ## Confirmed decisions
 
 Each item was confirmed by the operator in the brainstorm on 2026-12-06.
+Items 16 to 18 were added by the operator the same day, during the build.
 
 1. **Name and home.** The plugin is called Shelftype. The repository is
    public, on GitHub, under `mAAdhaTTah`.
@@ -80,6 +81,22 @@ Each item was confirmed by the operator in the brainstorm on 2026-12-06.
     make the plugin desktop-only without a reason: the operator hopes it just
     works in the Obsidian mobile app, and will file problems separately. The
     CLI is desktop-only by nature.
+16. **Licence.** MIT, with a `LICENSE` file in the repository.
+17. **Notes with more than one type.** The operator's vault composes types: a
+    note can carry several type tags and combine their fields, and there are
+    real cases of this. The type-definition format and the data model account
+    for it from the start, so it needs no format change later. The full
+    behaviour need not be built in the initial implementation, but the design
+    says how a multi-type note resolves its fields, embeds, widgets and
+    actions, and what happens to the things that can have only one answer
+    (path, body template).
+18. **No publishing yet.** No GitHub releases, tags or release workflow, and
+    no submission to the community plugin directory, until the operator has
+    it buttoned up. Instead the build takes an optional `--vault <path>`
+    flag that builds the plugin into that vault's
+    `.obsidian/plugins/shelftype/` folder. This is how the operator installs
+    it into their real vault. The agent uses it with the repo's test vault
+    only; the rule against writing to `~/Documents/Vault` still applies.
 
 ## Guidance for the implementing agent
 

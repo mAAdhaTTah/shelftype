@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Run an Obsidian CLI command against this repo's test vault, and only it.
+#
+# The vault is addressed by its ID, never by name: the CLI matches names
+# without regard to case, so `vault=vault` can land in a vault called "Vault".
+set -euo pipefail
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+config="${OBSIDIAN_CONFIG:-$HOME/Library/Application Support/obsidian/obsidian.json}"
+id="$(node -e '
+  const { vaults } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  const hit = Object.entries(vaults).find(([, v]) => v.path === process.argv[2]);
+  if (hit) console.log(hit[0]);
+' "$config" "$repo/vault")"
+if [ -z "$id" ]; then
+  echo "The test vault ($repo/vault) is not open in Obsidian. Open it as a vault first." >&2
+  exit 1
+fi
+exec obsidian "vault=$id" "$@"

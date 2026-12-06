@@ -1,0 +1,42 @@
+{
+  "name": "shelftype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed objects for Obsidian: one definition per kind of note.",
+  "main": "dist/shelftype/main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs watch --vault vault",
+    "build": "node esbuild.config.mjs production",
+    "build:vault": "node esbuild.config.mjs production --vault vault",
+    "vault:setup": "node scripts/setup-vault.mjs",
+    "fix": "npm run fix:format && npm run fix:lint",
+    "fix:format": "prettier --write .",
+    "fix:lint": "eslint --fix .",
+    "test": "npm run test:types && npm run test:format && npm run test:lint && npm run test:unit",
+    "test:types": "tsc --noEmit --skipLibCheck",
+    "test:format": "prettier --check .",
+    "test:lint": "eslint .",
+    "test:unit": "vitest run",
+    "test:acceptance": "node scripts/acceptance.mjs"
+  },
+  "keywords": [
+    "obsidian"
+  ],
+  "author": "James DiGioia",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "globals": "^17.15.0",
+    "moment": "^2.31.0",
+    "obsidian": "^1.16.0",
+    "prettier": "^3.10.2",
+    "tslib": "^2.9.1",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}
