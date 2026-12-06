@@ -43,6 +43,7 @@ export class EmbedManager extends Component {
     const mounted = this.mounted.get(view);
     if (!mounted) return;
     this.removeChild(mounted.component);
+    mounted.el.parentElement?.removeClass("shelftype-has-embed");
     mounted.el.remove();
     this.mounted.delete(view);
   }
@@ -53,8 +54,13 @@ export class EmbedManager extends Component {
       ? this.objects.typesOf(file).filter(t => t.embed !== "")
       : [];
     const mode = view.getMode();
+    // Reading view rebuilds its sizer and drops anything foreign, but keeps
+    // the footer it sets aside for this; the editor's sizer leaves an extra
+    // child alone.
     const target = view.contentEl.querySelector<HTMLElement>(
-      mode === "preview" ? ".markdown-preview-sizer" : ".cm-sizer",
+      mode === "preview"
+        ? ".markdown-preview-sizer > .mod-footer"
+        : ".cm-sizer",
     );
     if (!file || types.length === 0 || !target) {
       this.unmount(view);
@@ -76,7 +82,10 @@ export class EmbedManager extends Component {
     this.unmount(view);
 
     const component = this.addChild(new Component());
-    const el = target.createDiv({ cls: "shelftype-embed markdown-rendered" });
+    const el = target.createDiv({
+      cls: "shelftype-embed markdown-rendered",
+      attr: { "data-path": file.path },
+    });
     for (const type of types) {
       const section = el.createDiv({
         cls: "shelftype-embed-section",
@@ -90,6 +99,7 @@ export class EmbedManager extends Component {
         component,
       );
     }
+    target.addClass("shelftype-has-embed");
     this.mounted.set(view, { key, component, el });
   }
 }

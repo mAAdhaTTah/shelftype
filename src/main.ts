@@ -208,9 +208,12 @@ export default class ShelftypePlugin extends Plugin {
       });
       values = { date: window.moment().format("YYYY-MM-DD"), ...values };
     }
-    for (const field of inputFields(type)) {
-      if (type.periodic && field.name === "date") continue;
-      if (type.form.includes(field.name)) fields.push(field);
+    // In the order the type's `form` lists them.
+    const inputs = inputFields(type);
+    for (const name of type.form) {
+      if (type.periodic && name === "date") continue;
+      const field = inputs.find(f => f.name === name);
+      if (field) fields.push(field);
     }
     const modal = new FormModal(this.app, this.host, {
       title: `New ${type.label.toLowerCase()}`,

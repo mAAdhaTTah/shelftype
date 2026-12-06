@@ -7,9 +7,8 @@
  *   obsidian shelftype:new:<type>      create an object, every field a flag
  *
  * One `new` command per type means `obsidian help` shows each type's real
- * flags. Flags are fixed when a command is registered, so a type added or
- * changed after startup needs the plugin reloaded before its command
- * follows; `shelftype:describe` always reads the current definition.
+ * flags. Flags are fixed when a command is registered, so when a definition
+ * changes its command is taken back and registered again.
  */
 import type { App, CliData, CliFlags, Plugin, TFile } from "obsidian";
 import {
@@ -21,6 +20,7 @@ import {
 import { inputFields, isCreatable, type TypeDef } from "./core/schema";
 import { parseValue } from "./core/values";
 import type { ObjectService } from "./objects";
+import { unregisterCliHandler } from "./internals";
 import type { TypeRegistry } from "./registry";
 
 interface Deps {
@@ -174,25 +174,44 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
     },
     params => describe(deps, params),
   );
-  for (const type of deps.registry.all()) {
-    if (isCreatable(type)) registerNewCommand(register, deps, type);
-  }
+  // One `new` command per creatable type, kept in step with the definitions.
+  const registered = new Map<
+    string,
+    { signature: string; handler: (params: CliData) => Promise<string> }
+  >();
+  const sync = () => {
+    const wanted = new Map(
+      deps.registry
+        .all()
+        .filter(isCreatable)
+        .map(type => [type.name, type]),
+    );
+    for (const [name, entry] of registered) {
+      const type = wanted.get(name);
+      const signature = type ? commandSignature(type) : "";
+      if (signature === entry.signature) continue;
+      if (
+        unregisterCliHandler(deps.app, `shelftype:new:${name}`, entry.handler)
+      ) {
+        registered.delete(name);
+      }
+    }
+    for (const [name, type] of wanted) {
+      if (registered.has(name)) continue;
+      const handler = (params: CliData) => createFromCli(deps, name, params);
+      register(
+        `shelftype:new:${name}`,
+        newObjectDescription(type),
+        newObjectFlags(type),
+        handler,
+      );
+      registered.set(name, { signature: commandSignature(type), handler });
+    }
+  };
+  sync();
+  plugin.registerEvent(deps.registry.on("change", sync));
 }
 
-function registerNewCommand(
-  register: (
-    command: string,
-    description: string,
-    flags: CliFlags | null,
-    handler: (params: CliData) => string | Promise<string>,
-  ) => void,
-  deps: Deps,
-  type: TypeDef,
-): void {
-  register(
-    `shelftype:new:${type.name}`,
-    newObjectDescription(type),
-    newObjectFlags(type),
-    params => createFromCli(deps, type.name, params),
-  );
-}
+/** What `obsidian help` shows for a type's command; a change means re-register. */
+const commandSignature = (type: TypeDef): string =>
+  JSON.stringify([newObjectDescription(type), newObjectFlags(type)]);

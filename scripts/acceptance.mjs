@@ -1,0 +1,948 @@
+// The acceptance test from docs/ideas/initial-implementation.md, run against
+// the test vault in a live Obsidian through the Obsidian CLI.
+//
+// Before running: `npm run vault:setup`, `npm run build:vault`, and open
+// vault/ as a vault in Obsidian with community plugins enabled.
+//
+// Everything goes through scripts/ob, which addresses the test vault by ID,
+// and every piece of JavaScript sent to the app first checks which vault it
+// landed in. Notes the test creates are deleted again at the end.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+
+const repo = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
+const vault = join(repo, "vault");
+const verbose = process.argv.includes("--verbose");
+
+// A CLI call that gets no answer is cut off rather than left to hang: once
+// in development a call reached the app and its reply never came back.
+const run = args =>
+  execFileSync(join(repo, "scripts", "ob"), args, {
+    encoding: "utf8",
+    timeout: 60000,
+  }).trim();
+const ob = (...args) => run(args);
+/** For calls that change nothing, so are safe to send a second time. */
+const obReadOnly = (...args) => {
+  try {
+    return run(args);
+  } catch {
+    return run(args);
+  }
+};
+
+/** Run JavaScript in the app. The code is an async function body. */
+const ev = code => {
+  const wrapped = `(async () => {
+    if (app.vault.adapter.basePath !== ${JSON.stringify(vault)}) {
+      throw new Error("wrong vault: " + app.vault.adapter.basePath);
+    }
+    const until = async (fn, ms = 8000) => {
+      const end = Date.now() + ms;
+      for (;;) {
+        const value = await fn();
+        if (value) return value;
+        if (Date.now() > end) return value;
+        await sleep(100);
+      }
+    };
+    const closeModals = async () => {
+      for (let i = 0; i < 10 && document.querySelector(".modal"); i++) {
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }),
+        );
+        await sleep(100);
+      }
+    };
+    const type = (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const openNote = async (path, mode) => {
+      const leaf = app.workspace.getLeaf(false);
+      await leaf.openFile(app.vault.getAbstractFileByPath(path), {
+        state: { mode, source: false },
+      });
+      return leaf.view;
+    };
+    const embedOf = (view, path) =>
+      until(() => {
+        const sizer = view.getMode() === "preview" ? ".markdown-preview-sizer > .mod-footer" : ".cm-sizer";
+        return view.contentEl.querySelector(sizer + ' > .shelftype-embed[data-path="' + CSS.escape(path) + '"]');
+      });
+    const activeEmbed = () => {
+      const view = app.workspace.activeLeaf.view;
+      return embedOf(view, view.file.path);
+    };
+    const result = await (async () => { ${code} })();
+    return JSON.stringify(result === undefined ? null : result);
+  })()`;
+  const out = ob("eval", `code=${wrapped}`);
+  if (!out.startsWith("=> ")) throw new Error(`eval failed: ${out}`);
+  return JSON.parse(out.slice(3));
+};
+
+const read = path => readFileSync(join(vault, path), "utf8");
+const frontmatter = path => {
+  const match = /^---\n([\s\S]*?)\n---\n?/.exec(read(path));
+  if (!match) throw new Error(`${path} has no frontmatter`);
+  return parse(match[1]);
+};
+const body = path => read(path).replace(/^---\n[\s\S]*?\n---\n?/, "");
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const waitFor = async (fn, ms = 8000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      const value = fn();
+      if (value) return value;
+    } catch {
+      // not there yet
+    }
+    if (Date.now() > end) return false;
+    await sleep(150);
+  }
+};
+
+let failures = 0;
+let section = "";
+const group = name => {
+  section = name;
+  console.log(`\n${name}`);
+};
+const check = (name, ok, detail) => {
+  if (!ok) failures++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}`);
+  if ((!ok || verbose) && detail !== undefined) {
+    console.log(
+      `        ${(typeof detail === "string" ? detail : JSON.stringify(detail, null, 2)).replace(/\n/g, "\n        ")}`,
+    );
+  }
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const expectEqual = (name, actual, expected) =>
+  check(name, same(actual, expected), { actual, expected });
+
+// Notes the test creates. Dates are fixed so period links are predictable.
+const PEOPLE = "objects/people";
+const INTERACTIONS = "objects/interactions";
+const DAILY = "objects/daily";
+const created = [
+  `${PEOPLE}/Cli Person.md`,
+  `${PEOPLE}/Form Person.md`,
+  `${PEOPLE}/Untitled.md`,
+  `${INTERACTIONS}/2026-12-03 1-1 Cli Person.md`,
+  `${INTERACTIONS}/2026-12-04 Form meeting.md`,
+  `${DAILY}/2026-12-03.md`,
+  `${DAILY}/2026-12-05.md`,
+  `${DAILY}/2026-12-07.md`,
+  `${DAILY}/2026-12-08.md`,
+  `objects/weekly/2026-W51.md`,
+];
+const seeds = [
+  `${DAILY}/2026-12-01.md`,
+  `${PEOPLE}/Ada Lovelace.md`,
+  "objects/weekly/2026-W49.md",
+];
+const seedContent = Object.fromEntries(seeds.map(p => [p, read(p)]));
+
+const cleanup = () =>
+  ev(`
+    await closeModals();
+    for (const path of ${JSON.stringify(created)}) {
+      const file = app.vault.getAbstractFileByPath(path);
+      if (file) await app.vault.delete(file);
+    }
+    for (const [path, content] of Object.entries(${JSON.stringify(seedContent)})) {
+      const file = app.vault.getAbstractFileByPath(path);
+      if (file && (await app.vault.read(file)) !== content) {
+        await app.vault.modify(file, content);
+      }
+    }
+    const gadgets = app.vault.getAbstractFileByPath("objects/gadgets");
+    if (gadgets && gadgets.children.length === 0) await app.vault.delete(gadgets, true);
+    await sleep(300);
+  `);
+
+const main = async () => {
+  group("Setup");
+  expectEqual(
+    "the CLI reaches the test vault",
+    ev(`return app.vault.adapter.basePath`),
+    vault,
+  );
+  check(
+    "Shelftype and Templater are enabled",
+    ev(
+      `return ["shelftype", "templater-obsidian", "periodic-notes"].every(id => app.plugins.enabledPlugins.has(id))`,
+    ),
+  );
+  // The vault's window is usually behind others while this runs, and a
+  // background window's timers are slowed to as little as one a minute.
+  ev(`
+    const remote = window.electron?.remote ?? require("@electron/remote");
+    remote.getCurrentWindow().webContents.setBackgroundThrottling(false);
+  `);
+  cleanup();
+  ob("plugin:reload", "id=shelftype");
+  check(
+    "the plugin loads its types",
+    ev(
+      `return await until(() => app.plugins.plugins.shelftype?.registry.all().length >= 3)`,
+    ),
+  );
+  ob("dev:errors", "clear");
+
+  // ---------------------------------------------------------------------
+  group("CLI: help and discovery");
+  const help = obReadOnly("help");
+  for (const command of [
+    "shelftype",
+    "shelftype:types",
+    "shelftype:describe",
+    "shelftype:new:person",
+    "shelftype:new:interaction",
+    "shelftype:new:daily",
+  ]) {
+    const line = help
+      .split("\n")
+      .find(
+        l =>
+          l.trim().startsWith(`${command} `) ||
+          l.trim().startsWith(`${command}[`),
+      );
+    check(
+      `obsidian help lists ${command} with a description`,
+      !!line && /\[Shelftype\]: \S+/.test(line),
+      line,
+    );
+  }
+  const personHelp = obReadOnly("help", "shelftype:new:person");
+  check(
+    "help for shelftype:new:person shows its fields as flags",
+    [
+      "first_name=<text>",
+      "(required)",
+      "birthday=<YYYY-MM-DD>",
+      "emails=",
+      "phone_numbers=",
+    ].every(s => personHelp.includes(s)),
+    personHelp,
+  );
+  const types = JSON.parse(obReadOnly("shelftype:types", "format=json"));
+  check(
+    "shelftype:types format=json lists person, interaction and daily",
+    ["person", "interaction", "daily"].every(n =>
+      types.some(t => t.name === n),
+    ),
+    types.map(t => t.name),
+  );
+  const interaction = JSON.parse(
+    obReadOnly("shelftype:describe", "type=interaction", "format=json"),
+  );
+  expectEqual(
+    "shelftype:describe gives an agent the interaction fields",
+    interaction.fields.map(f => `${f.name}:${f.type}`),
+    [
+      "event-id:text",
+      "date:date",
+      "title:text",
+      "venue:select",
+      "summary:textarea",
+      "participants:list",
+    ],
+  );
+  check(
+    "describe gives option values, link targets and the create command",
+    same(interaction.fields[3].options, [
+      "google-meet",
+      "zoom",
+      "in-person",
+      "call",
+    ]) &&
+      interaction.fields[5].of.to === "person" &&
+      interaction.create.command === "shelftype:new:interaction",
+    interaction,
+  );
+  const describeText = obReadOnly("shelftype:describe", "type=person");
+  check(
+    "shelftype:describe in text names the folder, tags and an example",
+    [
+      "Folder: objects/people",
+      "New notes get tags: inbox, person",
+      "obsidian shelftype:new:person",
+    ].every(s => describeText.includes(s)),
+    describeText,
+  );
+
+  // ---------------------------------------------------------------------
+  group("CLI: create with every field prefilled, no modal");
+  let out = ob(
+    "shelftype:new:person",
+    "first_name=Cli",
+    "last_name=Person",
+    "birthday=1990-01-02",
+    'phone_numbers=[{"type":"mobile","number":"555-0100"}]',
+    'addresses=["1 Main St, Springfield"]',
+    "company=Acme",
+    "emails=cli@example.com,cli2@example.com",
+    "facebook=fb",
+    "github=gh",
+    "image=cli.png",
+    "job_title=Tester",
+    "linkedin=li",
+    "location=Earth",
+    "twitter=tw",
+    "circles=Friends,Family",
+    "outreaches=Autumn drive",
+    "websites=https://example.com",
+  );
+  expectEqual("person: prints the new path", out, `${PEOPLE}/Cli Person.md`);
+  expectEqual(
+    "person: frontmatter and tags",
+    frontmatter(`${PEOPLE}/Cli Person.md`),
+    {
+      tags: ["inbox", "person"],
+      first_name: "Cli",
+      last_name: "Person",
+      birthday: "1990-01-02",
+      phone_numbers: [{ type: "mobile", number: "555-0100" }],
+      addresses: ["1 Main St, Springfield"],
+      company: "Acme",
+      emails: ["cli@example.com", "cli2@example.com"],
+      facebook: "fb",
+      github: "gh",
+      image: "cli.png",
+      job_title: "Tester",
+      linkedin: "li",
+      location: "Earth",
+      twitter: "tw",
+      circles: ["[[Friends]]", "[[Family]]"],
+      outreaches: ["[[Autumn drive]]"],
+      websites: ["https://example.com"],
+    },
+  );
+
+  out = ob(
+    "shelftype:new:interaction",
+    "event-id=evt_123",
+    "date=2026-12-03",
+    "title=1:1 Cli Person",
+    "venue=google-meet",
+    "summary=Talked about types",
+    "participants=Cli Person,Ada Lovelace",
+  );
+  const cliInteraction = `${INTERACTIONS}/2026-12-03 1-1 Cli Person.md`;
+  expectEqual("interaction: prints the new path", out, cliInteraction);
+  expectEqual(
+    "interaction: frontmatter and tags, in the vault's key order",
+    Object.entries(frontmatter(cliInteraction)),
+    [
+      ["event-id", "evt_123"],
+      ["date", "2026-12-03"],
+      ["title", "1:1 Cli Person"],
+      ["venue", "google-meet"],
+      ["summary", "Talked about types"],
+      ["tags", ["inbox", "interaction"]],
+      ["participants", ["[[Cli Person]]", "[[Ada Lovelace]]"]],
+    ],
+  );
+  expectEqual(
+    "interaction: body template",
+    body(cliInteraction).trim(),
+    "# Notes",
+  );
+
+  out = ob("shelftype:new:daily", "date=2026-12-03");
+  expectEqual("daily: prints the new path", out, `${DAILY}/2026-12-03.md`);
+  await waitFor(() => !read(`${DAILY}/2026-12-03.md`).includes("<%"));
+  const week = ev(`return window.moment("2026-12-03").format("gggg-[W]ww")`);
+  expectEqual(
+    "daily: frontmatter, tags and period links",
+    Object.entries(frontmatter(`${DAILY}/2026-12-03.md`)),
+    [
+      ["date", "2026-12-03"],
+      ["tags", ["daily"]],
+      ["previous", "[[2026-12-01]]"],
+      ["week", `[[${week}]]`],
+    ],
+  );
+  check(
+    "no modal was opened by the CLI",
+    ev(`return document.querySelectorAll(".modal").length`) === 0,
+  );
+  check(
+    "bad input is refused with a message naming the field",
+    obReadOnly(
+      "shelftype:new:interaction",
+      "title=x",
+      "venue=skype",
+    ).startsWith(
+      "Error: venue: expected one of google-meet, zoom, in-person, call",
+    ),
+  );
+
+  // ---------------------------------------------------------------------
+  group("App: create from a command, through a form");
+  let form = ev(`
+    app.commands.executeCommandById("shelftype:new-person");
+    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
+    const labels = [...modal.querySelectorAll("[data-field] .setting-item-name")].map(e => e.innerText);
+    type(modal.querySelector('[data-field="first_name"] input'), "Form");
+    type(modal.querySelector('[data-field="last_name"] input'), "Person");
+    modal.querySelector(".shelftype-form-submit").click();
+    await until(() => !document.querySelector(".modal.shelftype-form"));
+    await until(() => app.workspace.getActiveFile()?.path === "${PEOPLE}/Form Person.md");
+    return { title: modal.querySelector(".modal-title").innerText, labels, active: app.workspace.getActiveFile()?.path };
+  `);
+  expectEqual(
+    "person: the form asks for first and last name",
+    [form.title, ...form.labels],
+    ["New person", "First name *", "Last name *"],
+  );
+  expectEqual(
+    "person: the new note is opened",
+    form.active,
+    `${PEOPLE}/Form Person.md`,
+  );
+  expectEqual(
+    "person: path, frontmatter and tags",
+    frontmatter(`${PEOPLE}/Form Person.md`),
+    {
+      tags: ["inbox", "person"],
+      first_name: "Form",
+      last_name: "Person",
+    },
+  );
+  check(
+    "person: the form refuses to submit without a required field",
+    ev(`
+      app.commands.executeCommandById("shelftype:new-person");
+      const modal = await until(() => document.querySelector(".modal.shelftype-form"));
+      type(modal.querySelector('[data-field="first_name"] input'), "Only");
+      modal.querySelector(".shelftype-form-submit").click();
+      const error = await until(() => modal.querySelector(".shelftype-form-error").innerText);
+      await closeModals();
+      return error;
+    `) === "Last name is required",
+  );
+
+  form = ev(`
+    app.commands.executeCommandById("shelftype:new-interaction");
+    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
+    const labels = [...modal.querySelectorAll("[data-field] .setting-item-name")].map(e => e.innerText);
+    const field = name => modal.querySelector('[data-field="' + name + '"]');
+    type(field("title").querySelector("input"), "Form meeting");
+    type(field("date").querySelector("input"), "2026-12-04");
+    for (const name of ["Ada Lovelace", "Form Person"]) {
+      field("participants").querySelector(".shelftype-list-add").click();
+      const inputs = field("participants").querySelectorAll("input");
+      type(inputs[inputs.length - 1], name);
+    }
+    const venues = [...field("venue").querySelectorAll("option")].map(o => o.value + "=" + o.innerText);
+    type(field("venue").querySelector("select"), "zoom");
+    type(field("summary").querySelector("textarea"), "From the form");
+    modal.querySelector(".shelftype-form-submit").click();
+    await until(() => !document.querySelector(".modal.shelftype-form"));
+    await closeModals();
+    return { labels, venues, active: app.workspace.getActiveFile()?.path };
+  `);
+  const formInteraction = `${INTERACTIONS}/2026-12-04 Form meeting.md`;
+  expectEqual("interaction: the form's fields", form.labels, [
+    "Title *",
+    "Date *",
+    "Participants",
+    "Venue",
+    "Summary",
+  ]);
+  expectEqual("interaction: the venue choices", form.venues, [
+    "=",
+    "google-meet=Google Meet",
+    "zoom=Zoom",
+    "in-person=In Person",
+    "call=Call",
+  ]);
+  expectEqual(
+    "interaction: the new note is opened",
+    form.active,
+    formInteraction,
+  );
+  expectEqual(
+    "interaction: path, frontmatter and tags",
+    frontmatter(formInteraction),
+    {
+      date: "2026-12-04",
+      title: "Form meeting",
+      venue: "zoom",
+      summary: "From the form",
+      tags: ["inbox", "interaction"],
+      participants: ["[[Ada Lovelace]]", "[[Form Person]]"],
+    },
+  );
+
+  form = ev(`
+    app.commands.executeCommandById("shelftype:new-daily");
+    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
+    const labels = [...modal.querySelectorAll("[data-field] .setting-item-name")].map(e => e.innerText);
+    const today = modal.querySelector('[data-field="date"] input').value;
+    type(modal.querySelector('[data-field="date"] input'), "2026-12-08");
+    modal.querySelector(".shelftype-form-submit").click();
+    await until(() => !document.querySelector(".modal.shelftype-form"));
+    await closeModals();
+    return { labels, today, expectedToday: window.moment().format("YYYY-MM-DD"), active: app.workspace.getActiveFile()?.path };
+  `);
+  expectEqual(
+    "daily: the form asks for a date, defaulting to today",
+    [form.labels, form.today],
+    [["Date *"], form.expectedToday],
+  );
+  expectEqual(
+    "daily: the new note is opened",
+    form.active,
+    `${DAILY}/2026-12-08.md`,
+  );
+  await waitFor(() => !read(`${DAILY}/2026-12-08.md`).includes("<%"));
+  expectEqual(
+    "daily: path, frontmatter, tags and period links",
+    frontmatter(`${DAILY}/2026-12-08.md`),
+    {
+      date: "2026-12-08",
+      tags: ["daily"],
+      previous: "[[2026-12-03]]",
+      week: `[[${ev(`return window.moment("2026-12-08").format("gggg-[W]ww")`)}]]`,
+    },
+  );
+
+  // ---------------------------------------------------------------------
+  group("Embedded content and field widgets");
+  for (const mode of ["source", "preview"]) {
+    const label = mode === "source" ? "editor" : "reading view";
+    const embed = ev(`
+      const view = await openNote("${PEOPLE}/Ada Lovelace.md", "${mode}");
+      const el = await embedOf(view, "${PEOPLE}/Ada Lovelace.md");
+      await until(() => el.querySelector(".dataview"));
+      return el && {
+        mode: view.getMode(),
+        count: view.contentEl.querySelectorAll(".shelftype-embed").length,
+        sections: [...el.querySelectorAll(".shelftype-embed-section")].map(s => s.dataset.type),
+        headings: [...el.querySelectorAll("h1,h2")].map(h => h.innerText),
+        fields: [...el.querySelectorAll("[data-field]")].map(f => f.dataset.field),
+        values: [...el.querySelectorAll("input")].map(i => i.value),
+        dataview: !!el.querySelector(".dataview"),
+        // Still there, and taking up room, after the view has settled.
+        visible: await (async () => {
+          await sleep(2000);
+          const now = await embedOf(view, "${PEOPLE}/Ada Lovelace.md");
+          return !!now && now.isConnected && now.offsetHeight > 100 && now.offsetWidth > 100;
+        })(),
+      };
+    `);
+    expectEqual(
+      `person (${label}): the embed is shown once, with its widgets and query`,
+      embed,
+      {
+        mode,
+        count: 1,
+        sections: ["person"],
+        headings: ["Interactions"],
+        fields: ["first_name", "last_name", "emails", "addresses"],
+        values: ["Ada", "Lovelace", "ada@example.com"],
+        dataview: true,
+        visible: true,
+      },
+    );
+  }
+  check(
+    "person: the embed's query finds the interaction created from the form",
+    ev(`
+      const view = await openNote("${PEOPLE}/Ada Lovelace.md", "preview");
+      const el = await embedOf(view, "${PEOPLE}/Ada Lovelace.md");
+      return await until(() => el.innerText.includes("2026-12-04 Form meeting"));
+    `),
+  );
+  ev(`
+    const view = await openNote("${PEOPLE}/Ada Lovelace.md", "source");
+    const el = await embedOf(view, "${PEOPLE}/Ada Lovelace.md");
+    type(el.querySelector('[data-field="first_name"] input'), "Augusta Ada");
+    el.querySelector('[data-field="emails"] .shelftype-list-add').click();
+    const emails = el.querySelectorAll('[data-field="emails"] input');
+    type(emails[emails.length - 1], "countess@example.com");
+    el.querySelector('[data-field="addresses"] .shelftype-list-add').click();
+    type(el.querySelector('[data-field="addresses"] input'), "12 St James's Square");
+  `);
+  await waitFor(
+    () => frontmatter(`${PEOPLE}/Ada Lovelace.md`).addresses?.length === 1,
+  );
+  expectEqual(
+    "person: text and list widgets write to frontmatter",
+    frontmatter(`${PEOPLE}/Ada Lovelace.md`),
+    {
+      tags: ["person"],
+      first_name: "Augusta Ada",
+      last_name: "Lovelace",
+      emails: ["ada@example.com", "countess@example.com"],
+      addresses: ["12 St James's Square"],
+    },
+  );
+  check(
+    "person: a widget follows a change made to frontmatter elsewhere",
+    ev(`
+      const file = app.vault.getAbstractFileByPath("${PEOPLE}/Ada Lovelace.md");
+      await app.fileManager.processFrontMatter(file, fm => { fm.last_name = "King"; });
+      const input = (await activeEmbed()).querySelector('[data-field="last_name"] input');
+      return await until(() => input.value === "King");
+    `),
+  );
+
+  const interactionEmbed = ev(`
+    const view = await openNote("${cliInteraction}", "preview");
+    const el = await embedOf(view, "${cliInteraction}");
+    await until(() => el.innerText.includes("2026-12-04 Form meeting"));
+    return {
+      headings: [...el.querySelectorAll("h2")].map(h => h.innerText),
+      summary: el.querySelector('[data-field="summary"] textarea')?.value,
+      button: el.querySelector("button.shelftype-action")?.innerText,
+      disabled: el.querySelector("button.shelftype-action")?.disabled,
+      related: el.innerText.includes("2026-12-04 Form meeting"),
+    };
+  `);
+  expectEqual(
+    "interaction: the embed shows the summary widget, the action and the query",
+    interactionEmbed,
+    {
+      headings: ["Summary", "Recent Interactions"],
+      summary: "Talked about types",
+      button: "Remove from inbox",
+      disabled: false,
+      related: true,
+    },
+  );
+  ev(`
+    const el = await activeEmbed();
+    type(el.querySelector('[data-field="summary"] textarea'), "Talked about types\\nand widgets");
+  `);
+  await waitFor(() => frontmatter(cliInteraction).summary.includes("widgets"));
+  expectEqual(
+    "interaction: the summary widget writes to frontmatter",
+    frontmatter(cliInteraction).summary,
+    "Talked about types\nand widgets",
+  );
+
+  group('The "Remove from inbox" action');
+  ev(
+    `document.querySelector(".workspace-leaf.mod-active .shelftype-embed button.shelftype-action").click();`,
+  );
+  await waitFor(() => !frontmatter(cliInteraction).tags.includes("inbox"));
+  expectEqual(
+    "clicking it removes the inbox tag and keeps the type tag",
+    frontmatter(cliInteraction).tags,
+    ["interaction"],
+  );
+  check(
+    "the button is disabled once the note is out of the inbox",
+    ev(
+      `return await until(() => document.querySelector(".workspace-leaf.mod-active .shelftype-embed button.shelftype-action").disabled)`,
+    ),
+  );
+  check(
+    "the rest of the note is untouched",
+    frontmatter(cliInteraction).title === "1:1 Cli Person" &&
+      body(cliInteraction).trim() === "# Notes",
+  );
+
+  // ---------------------------------------------------------------------
+  group("Apply on create: an empty note in a type's folder");
+  // 2026-12-05 sits between 12-03 and 12-08, so it gets both neighbours.
+  ev(`await app.vault.create("${DAILY}/2026-12-05.md", "");`);
+  const applied = `${DAILY}/2026-12-05.md`;
+  await waitFor(
+    () =>
+      read(applied).includes("Written on a") && !read(applied).includes("<%"),
+  );
+  expectEqual(
+    "daily: frontmatter with previous, next and week set",
+    Object.entries(frontmatter(applied)),
+    [
+      ["date", "2026-12-05"],
+      ["tags", ["daily"]],
+      ["previous", "[[2026-12-03]]"],
+      ["next", "[[2026-12-08]]"],
+      ["week", `[[${week}]]`],
+    ],
+  );
+  check(
+    "daily: the body is the daily template with its placeholders filled",
+    [
+      "# Daily Planning: 2026-12-05",
+      "## Mood",
+      "### Breakfast",
+      "## Goals",
+      "## Review",
+      "```gEvent\ndate: 2026-12-05\ntype: day",
+    ].every(s => body(applied).includes(s)),
+    body(applied),
+  );
+  await waitFor(
+    () => frontmatter(`${DAILY}/2026-12-03.md`).next === "[[2026-12-05]]",
+  );
+  expectEqual(
+    "daily: next is set on the previous day's note",
+    frontmatter(`${DAILY}/2026-12-03.md`).next,
+    "[[2026-12-05]]",
+  );
+  expectEqual(
+    "daily: previous is set on the following day's note",
+    frontmatter(`${DAILY}/2026-12-08.md`).previous,
+    "[[2026-12-05]]",
+  );
+
+  // A file written straight to disk, as an agent or a sync client would.
+  writeFileSync(join(vault, DAILY, "2026-12-07.md"), "");
+  const onDisk = `${DAILY}/2026-12-07.md`;
+  await waitFor(
+    () => read(onDisk).includes("Written on a") && !read(onDisk).includes("<%"),
+    15000,
+  );
+  expectEqual(
+    "daily: an empty file written to disk is filled in too",
+    [frontmatter(onDisk).previous, frontmatter(onDisk).next],
+    ["[[2026-12-05]]", "[[2026-12-08]]"],
+  );
+
+  ev(`await app.vault.create("${PEOPLE}/Untitled.md", "");`);
+  await waitFor(() => read(`${PEOPLE}/Untitled.md`).includes("person"));
+  expectEqual(
+    "person: an empty note in objects/people gets the person tags",
+    frontmatter(`${PEOPLE}/Untitled.md`),
+    { tags: ["inbox", "person"] },
+  );
+
+  ev(
+    `await app.vault.create("${INTERACTIONS}/keep.md", "already has content");`,
+  );
+  await sleep(1500);
+  expectEqual(
+    "a new note that already has content is left alone",
+    read(`${INTERACTIONS}/keep.md`),
+    "already has content",
+  );
+  ev(
+    `await app.vault.delete(app.vault.getAbstractFileByPath("${INTERACTIONS}/keep.md"));`,
+  );
+
+  // ---------------------------------------------------------------------
+  group("Templater");
+  const weekday = ev(`return window.moment().format("dddd")`);
+  check(
+    "daily: the Templater tags in the body were rendered by Templater",
+    body(applied).includes(`Written on a ${weekday}.`) &&
+      !body(applied).includes("<%") &&
+      !body(applied).includes("%>"),
+    body(applied).split("\n").slice(-4).join("\n"),
+  );
+  check(
+    "daily: Shelftype's values were fixed before Templater ran",
+    frontmatter(applied).date === "2026-12-05" &&
+      body(applied).includes("# Daily Planning: 2026-12-05"),
+  );
+  out = ob("shelftype:new:weekly", "date=2026-12-16");
+  const weekly = out;
+  await waitFor(
+    () => existsSync(join(vault, weekly)) && !read(weekly).includes("<%"),
+  );
+  check(
+    "weekly: a Templater tag inside a code block is rendered as well",
+    new RegExp("```gEvent\\ntype: week\\ndate: \\d{4}-\\d{2}-\\d{2}\\n").test(
+      body(weekly),
+    ),
+    body(weekly),
+  );
+  if (!created.includes(weekly)) created.push(weekly);
+
+  // ---------------------------------------------------------------------
+  group("Periodic Notes creates the note, Shelftype fills it");
+  const today = ev(`return window.moment().format("YYYY-MM-DD")`);
+  const todayPath = `${DAILY}/${today}.md`;
+  if (existsSync(join(vault, todayPath))) {
+    console.log(`  SKIP  ${todayPath} already exists`);
+  } else {
+    created.push(todayPath);
+    ev(`app.commands.executeCommandById("periodic-notes:open-daily-note");`);
+    await waitFor(
+      () =>
+        read(todayPath).includes("Written on a") &&
+        !read(todayPath).includes("<%"),
+      15000,
+    );
+    check(
+      "the daily note Periodic Notes makes for today gets the daily type",
+      same(frontmatter(todayPath).tags, ["daily"]) &&
+        frontmatter(todayPath).date === today &&
+        body(todayPath).includes(`# Daily Planning: ${today}`),
+      read(todayPath),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  group("A note with more than one type");
+  const multi = `${PEOPLE}/Form Person.md`;
+  ev(`
+    const plugin = app.plugins.plugins.shelftype;
+    await plugin.objects.addType(plugin.registry.get("web"), app.vault.getAbstractFileByPath("${multi}"));
+  `);
+  await waitFor(() => frontmatter(multi).tags.includes("web"));
+  expectEqual(
+    "adding the web type adds its tag and keeps the path and fields",
+    frontmatter(multi),
+    {
+      tags: ["inbox", "person", "web"],
+      first_name: "Form",
+      last_name: "Person",
+    },
+  );
+  const both = ev(`
+    const plugin = app.plugins.plugins.shelftype;
+    const file = app.vault.getAbstractFileByPath("${multi}");
+    await until(() => plugin.objects.typesOf(file).length === 2);
+    const view = await openNote("${multi}", "preview");
+    const el = await embedOf(view, "${multi}");
+    await until(() => el.querySelectorAll(".shelftype-embed-section").length === 2 && el.querySelector('[data-field="share"] input'));
+    el.querySelector('[data-field="share"] input').click();
+    return {
+      types: plugin.objects.typesOf(file).map(t => t.name),
+      fields: plugin.objects.fieldsOf(file).map(f => f.name).filter(n => ["first_name", "slug", "share"].includes(n)),
+      sections: [...el.querySelectorAll(".shelftype-embed-section")].map(s => s.dataset.type),
+    };
+  `);
+  expectEqual(
+    "its types resolve primary first, and fields and embeds combine",
+    both,
+    {
+      types: ["person", "web"],
+      fields: ["first_name", "slug", "share"],
+      sections: ["person", "web"],
+    },
+  );
+  await waitFor(() => frontmatter(multi).share === true);
+  expectEqual(
+    "a widget from the second type writes to the same note",
+    frontmatter(multi).share,
+    true,
+  );
+
+  const edit = ev(`
+    await openNote("${multi}", "preview");
+    app.commands.executeCommandById("shelftype:edit-object");
+    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
+    const names = [...modal.querySelectorAll("[data-field]")].map(e => e.dataset.field);
+    const values = {
+      first_name: modal.querySelector('[data-field="first_name"] input').value,
+      share: modal.querySelector('[data-field="share"] input').checked,
+    };
+    type(modal.querySelector('[data-field="company"] input'), "Acme");
+    type(modal.querySelector('[data-field="slug"] input'), "writing/form-person");
+    modal.querySelector(".shelftype-form-submit").click();
+    await until(() => !document.querySelector(".modal.shelftype-form"));
+    await closeModals();
+    return { title: modal.querySelector(".modal-title").innerText, has: ["first_name", "emails", "slug", "share"].every(n => names.includes(n)), values };
+  `);
+  expectEqual("the edit form shows the fields of both types, filled in", edit, {
+    title: "Edit Form Person",
+    has: true,
+    values: { first_name: "Form", share: true },
+  });
+  await waitFor(() => frontmatter(multi).slug);
+  expectEqual(
+    "saving the edit form writes the changed fields and keeps the rest",
+    frontmatter(multi),
+    {
+      tags: ["inbox", "person", "web"],
+      first_name: "Form",
+      last_name: "Person",
+      share: true,
+      company: "Acme",
+      slug: "writing/form-person",
+    },
+  );
+
+  // ---------------------------------------------------------------------
+  group("Changing a type definition");
+  const gadget = "_meta/types/gadget.md";
+  created.push(gadget, "objects/gadgets/Widget.md");
+  ev(
+    `await app.vault.create("${gadget}", "---\\nfolder: objects/gadgets\\nfilename: \\"{{name}}\\"\\nfields:\\n  - name: name\\n    required: true\\n---\\n");`,
+  );
+  await waitFor(() =>
+    obReadOnly("help", "shelftype:new:gadget").includes("name=<text>"),
+  );
+  check(
+    "a new definition file gets a CLI command and an app command without a reload",
+    obReadOnly("help", "shelftype:new:gadget").includes("name=<text>") &&
+      ev(`return !!app.commands.commands["shelftype:new-gadget"]`),
+    obReadOnly("help", "shelftype:new:gadget"),
+  );
+  ev(`
+    const file = app.vault.getAbstractFileByPath("${gadget}");
+    await app.vault.modify(file, (await app.vault.read(file)).replace("    required: true", "    required: true\\n  - name: weight\\n    type: number"));
+  `);
+  await waitFor(() =>
+    obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
+  );
+  check(
+    "editing the definition changes the command's flags",
+    obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
+    obReadOnly("help", "shelftype:new:gadget"),
+  );
+  expectEqual(
+    "the changed type creates objects with the new field",
+    [
+      ob("shelftype:new:gadget", "name=Widget", "weight=2.5"),
+      frontmatter("objects/gadgets/Widget.md"),
+    ],
+    [
+      "objects/gadgets/Widget.md",
+      { tags: ["gadget"], name: "Widget", weight: 2.5 },
+    ],
+  );
+  ev(`await app.vault.delete(app.vault.getAbstractFileByPath("${gadget}"));`);
+  check(
+    "deleting the definition removes its commands",
+    (await waitFor(
+      () => !obReadOnly("help").includes("shelftype:new:gadget"),
+    )) && ev(`return !app.commands.commands["shelftype:new-gadget"]`),
+  );
+
+  // ---------------------------------------------------------------------
+  group("Afterwards");
+  const errors = obReadOnly("dev:errors");
+  check(
+    "the app captured no errors during the run",
+    /^No errors/.test(errors),
+    errors,
+  );
+};
+
+try {
+  await main();
+} catch (error) {
+  failures++;
+  console.log(`  FAIL  ${section}: the run stopped: ${error.message}`);
+} finally {
+  try {
+    cleanup();
+  } catch (error) {
+    failures++;
+    console.log(`  FAIL  cleanup: ${error.message}`);
+  }
+}
+
+console.log(
+  failures === 0
+    ? "\nAcceptance test passed."
+    : `\n${failures} check(s) failed.`,
+);
+process.exit(failures === 0 ? 0 : 1);

@@ -58,3 +58,24 @@ export function executeCommand(app: App, id: string): boolean {
   commands.executeCommandById?.(id);
   return true;
 }
+
+/**
+ * Take a CLI command back. Obsidian only does this itself when the plugin
+ * unloads; Shelftype needs it when a type's definition changes, because a
+ * command's flags are fixed at registration. Returns false if the app has
+ * no such method, in which case the command stays as it was.
+ */
+export function unregisterCliHandler(
+  app: App,
+  command: string,
+  handler: unknown,
+): boolean {
+  const cli = (
+    app as unknown as {
+      cli?: { unregisterHandler?: (command: string, handler: unknown) => void };
+    }
+  ).cli;
+  if (typeof cli?.unregisterHandler !== "function") return false;
+  cli.unregisterHandler(command, handler);
+  return true;
+}

@@ -1,0 +1,253 @@
+# Type definitions
+
+A type is one Markdown file in the types folder (`_meta/types` unless changed
+in settings). The file's name is the type's name. The format is plain data:
+there is no scripting in it. Expect it to change while real types are
+converted to it; the parser lives in `src/core/schema.ts` and reports
+problems instead of failing, so a half-right file still loads what it can.
+Problems are listed in Shelftype's settings and in the developer console.
+
+## The file
+
+```markdown
+---
+(the schema, in YAML)
+---
+
+Anything here is documentation for people reading the file.
+
+%% shelftype:template %%
+
+(the body every new note of this type starts from)
+
+%% shelftype:embed %%
+
+(content shown at the foot of every note of this type)
+```
+
+The two markers are Obsidian comments on a line of their own. Both sections
+are optional. They are ordinary Markdown, so they can be written and
+previewed in Obsidian.
+
+## Schema keys
+
+| Key           | Meaning                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `name`        | Identifier used in command IDs and on the CLI. Defaults to the file name.               |
+| `label`       | Name shown to people. Defaults to the name, capitalised.                                |
+| `plural`      | Plural of the label.                                                                    |
+| `description` | One line on what the type is for. Shown by `shelftype:describe`.                        |
+| `icon`        | A Lucide icon name. Recorded, not yet used.                                             |
+| `tag`         | The tag that makes a note this type. Defaults to the name.                              |
+| `tags`        | Extra tags given to new notes, such as `inbox`.                                         |
+| `folder`      | Where new notes go, and where empty notes get this type applied.                        |
+| `filename`    | Pattern for a new note's name, such as `"{{first_name}} {{last_name}}"`.                |
+| `periodic`    | `daily`, `weekly`, `monthly`, `quarterly` or `yearly`. See Periodic types.              |
+| `fields`      | The frontmatter fields, in the order they are written.                                  |
+| `form`        | Names of the fields the creation form asks for, in order. Defaults to all input fields. |
+| `actions`     | Buttons. See Actions.                                                                   |
+
+A type with neither `filename` nor `periodic` is a **mixin**: it cannot be
+created on its own, only added to a note that already has a type. See Notes
+with more than one type.
+
+## Fields
+
+Each entry in `fields` is a mapping, or just a name for a plain text field.
+
+| Key           | Meaning                                                  |
+| ------------- | -------------------------------------------------------- |
+| `name`        | The frontmatter key.                                     |
+| `type`        | One of the types below. Defaults to `text`.              |
+| `label`       | Shown in forms. Defaults to the name, capitalised.       |
+| `description` | Help text in forms and CLI help.                         |
+| `required`    | The form and the CLI refuse to create without it.        |
+| `default`     | Value when none is given. A string may use placeholders. |
+
+| Type       | Stored as                | Extra keys                                              |
+| ---------- | ------------------------ | ------------------------------------------------------- |
+| `text`     | string                   |                                                         |
+| `textarea` | string, may span lines   |                                                         |
+| `number`   | number                   |                                                         |
+| `boolean`  | `true` or `false`        |                                                         |
+| `date`     | `YYYY-MM-DD`             |                                                         |
+| `datetime` | `YYYY-MM-DD HH:mm`       |                                                         |
+| `select`   | one of the option values | `options`: a list of values, or a mapping value → label |
+| `link`     | `"[[Note name]]"`        | `to`: a type name; `relation`: see Periodic types       |
+| `list`     | YAML list                | `of`: a type name or a field mapping. Defaults to text  |
+| `object`   | YAML mapping             | `fields`: the keys, as field definitions                |
+| `tags`     | (not a field)            | Marks where `tags` sits among the keys                  |
+
+A new note's frontmatter has its keys in field order. `tags` comes first
+unless a field of type `tags` says where it goes. Fields with no value are
+left out.
+
+`to` on a link names the type whose notes are suggested when picking a value.
+It does not have to be a type Shelftype knows about.
+
+## Placeholders
+
+The body template, the filename pattern and string defaults may contain:
+
+| Placeholder       | Becomes                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `{{field_name}}`  | That field's value. Lists are joined with commas.                                            |
+| `{{title}}`       | The note's name. Not available inside `filename`.                                            |
+| `{{date}}`        | The note's date as `YYYY-MM-DD`: the period's first day on a periodic type, otherwise today. |
+| `{{date:FORMAT}}` | The same date in a Moment format.                                                            |
+| `{{time}}`        | The time of creation, `HH:mm`. `{{time:FORMAT}}` also works.                                 |
+| `{{type}}`        | The type's name.                                                                             |
+
+A placeholder that names nothing known is left as written. In a filename,
+characters a file name cannot hold become `-`, so a title of `1:1 Sam` gives
+`1-1 Sam`.
+
+## Templater
+
+A body template may contain Templater tags (`<% ... %>`). Shelftype fills its
+own placeholders and writes the frontmatter first, then hands the note to
+Templater if it is installed. If it is not, Shelftype shows a notice and
+leaves the tags in place.
+
+## Periodic types
+
+`periodic: daily` (or `weekly` and so on) marks a type whose notes are named
+by date. Periodic Notes stays in charge of the name and the folder: Shelftype
+reads the format and folder from its settings, and falls back to the type's
+`folder` and the usual formats (`YYYY-MM-DD`, `gggg-[W]ww`, `YYYY-MM`,
+`YYYY-[Q]Q`, `YYYY`) when it is not installed.
+
+Creating a periodic note takes a date (today by default) instead of a
+filename. `{{date}}` is the first day of the note's period.
+
+A link field with `relation` is computed, not asked for:
+
+| `relation`                         | Value                                                                      |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `previous`, `next`                 | The nearest earlier or later note of this type that exists.                |
+| `week`, `month`, `quarter`, `year` | The note for the period containing this one, whether or not it exists yet. |
+
+When a note is created, the notes either side of it are updated too: the
+previous note's `next` and the following note's `previous` point at the new
+one.
+
+## Applying a type to new notes
+
+When an empty Markdown file appears in a type's folder, Shelftype gives it
+that type's frontmatter, tags and body, and its period links if it is
+periodic. It does not matter what created the file: Calendar, Periodic Notes,
+the file explorer, a sync client, or an agent writing to disk. A file that
+already has content is left alone. This can be turned off in settings.
+
+## Embeds and widgets
+
+The embed section is rendered at the foot of every note that has the type,
+in reading view and in the editor. It is not written into the note. Queries
+in it (Dataview and the like) see the note as the current file.
+
+Widgets edit the note's frontmatter in place. They work in an embed, and
+also in the body of any note that has the type: blocks everywhere, the
+inline spelling in reading view only.
+
+````markdown
+`field:first_name` `action:remove-from-inbox`
+
+```shelftype
+field: emails
+label: Emails
+```
+
+```shelftype
+fields: [slug, published_at]
+```
+
+```shelftype
+action: remove-from-inbox
+```
+````
+
+The widget comes from the field's type: a text box, text area, number box,
+checkbox, date picker, dropdown, note picker, or a list of any of those. A
+block shows a label when `label` is given (`true` for the field's own label).
+
+## Actions
+
+```yaml
+actions:
+  - id: remove-from-inbox
+    label: Remove from inbox
+    do: remove-tag
+    tag: inbox
+```
+
+| `do`         | Needs            | Does                            |
+| ------------ | ---------------- | ------------------------------- |
+| `remove-tag` | `tag`            | Removes the tag from the note.  |
+| `add-tag`    | `tag`            | Adds the tag.                   |
+| `set`        | `field`, `value` | Sets a field to a fixed value.  |
+| `command`    | `command`        | Runs an Obsidian command by ID. |
+
+`style: default` makes the button plain instead of accented. A tag action's
+button is disabled when it would change nothing.
+
+## Notes with more than one type
+
+A note can carry several type tags and so be several types at once: an essay
+that is also a `web` page, a map that is also an effort. The model for this
+is fixed even though only part of it is built so far.
+
+**Which types a note has.** Every defined type whose tag is among the note's
+tags. Identity is by tag, never by folder.
+
+**Their order.** The **primary** type is the one whose folder holds the note
+(the deepest folder, if folders nest). The other types follow in the order
+their tags appear in the note's `tags`. If no type's folder holds the note,
+tag order alone decides.
+
+**What combines** (built):
+
+- _Fields_ are the union, in type order. When two types define a field with
+  the same name, the earlier type's definition wins, so the primary type has
+  the last word on any clash.
+- _Embeds_ are all shown, one after another, in type order.
+- _Widgets_ bind to the combined fields, so a widget for a mixin's field
+  works on any note that has the mixin.
+- _Actions_ are the union by `id`; the earlier type's action wins a clash.
+- _The edit form_ shows the combined fields.
+
+**What can have only one answer.** A note has one path and one body, and
+both belong to the type it was created as, which is its primary type:
+
+- _Path._ Creation uses the primary type's `folder` and `filename`. Adding a
+  type later never moves or renames the note.
+- _Body template._ Used once, at creation, from the type being created.
+  Adding a type later never touches the body.
+- _Apply on create._ An empty note takes the type of the folder it appeared
+  in.
+
+**Adding a type** to an existing note (the "Add a type to this note…"
+command) adds the tag and fills in defaults for that type's fields where the
+note has no value. Nothing else changes.
+
+**Mixins** are types with no `filename`, such as `web`. They exist only to be
+added, so they have no creation command.
+
+Not built yet: creating a note as several types in one step, and removing a
+type from a note.
+
+## The CLI's value formats
+
+The CLI passes every flag as a string, so each field type has a convention.
+`obsidian shelftype:describe type=<name>` shows them for a given type.
+
+| Field type           | Write it as                                         |
+| -------------------- | --------------------------------------------------- |
+| text, textarea       | the text                                            |
+| number               | `4.5`                                               |
+| boolean              | the bare flag, or `true` / `false`                  |
+| date                 | `2026-01-31`                                        |
+| datetime             | `"2026-01-31 09:00"`                                |
+| select               | an option value (or its label)                      |
+| link                 | a note name, with or without `[[ ]]`                |
+| list                 | `"one,two"`, or a JSON array if an item has a comma |
+| object, list of them | JSON                                                |

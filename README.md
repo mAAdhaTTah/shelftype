@@ -1,0 +1,156 @@
+# Shelftype
+
+Shelftype is an Obsidian plugin that makes a vault a system of typed objects.
+One type definition says what a kind of note is: its frontmatter fields, where
+it lives, the body it starts from, the form that creates and edits it, the
+inline widgets that edit it in place, and the content embedded on every note
+of that type.
+
+It also registers commands on the Obsidian CLI, so an agent can list the
+types, read a type's fields, and create an object with every field given as a
+flag.
+
+The name nods to Anytype.
+
+> Shelftype is not released yet. There are no releases and it is not in the
+> community plugin directory. Install it by building it into a vault, as
+> described below.
+
+## What a type looks like
+
+A type is one Markdown file in the types folder (`_meta/types` by default).
+Its frontmatter is the schema. Its body holds the template for new notes and
+the content embedded on every note of the type.
+
+````markdown
+---
+label: Interaction
+folder: objects/interactions
+filename: "{{date}} {{title}}"
+tags: [inbox]
+fields:
+  - name: date
+    type: date
+    required: true
+    default: "{{date}}"
+  - name: title
+    required: true
+  - name: venue
+    type: select
+    options: [call, zoom, in-person]
+  - name: summary
+    type: textarea
+  - name: participants
+    type: list
+    of: { type: link, to: person }
+form: [title, date, participants, venue, summary]
+actions:
+  - id: remove-from-inbox
+    label: Remove from inbox
+    do: remove-tag
+    tag: inbox
+---
+
+%% shelftype:template %%
+
+# Notes
+
+%% shelftype:embed %%
+
+## Summary
+
+```shelftype
+field: summary
+```
+
+```shelftype
+action: remove-from-inbox
+```
+````
+
+From that one file you get:
+
+- A **New interaction** command that opens a form and creates the note at
+  `objects/interactions/<date> <title>.md`, tagged `inbox` and `interaction`.
+- `obsidian shelftype:new:interaction title=... participants=...`, which does
+  the same with no form.
+- The embed at the foot of every interaction, in reading view and in the
+  editor, with a text area bound to `summary` and a working button.
+- The type applied to any empty note that appears in `objects/interactions`.
+
+[docs/type-definitions.md](docs/type-definitions.md) is the full reference,
+including periodic types (daily, weekly), notes with more than one type, and
+how Templater fits in. The test vault's definitions in
+[vault/\_meta/types](vault/_meta/types) are working examples.
+
+## Commands
+
+In Obsidian:
+
+- **New &lt;type&gt;**, one per type, and **New object…** to pick a type.
+- **Edit this object's fields** opens a form with every field of the note.
+- **Add a type to this note…** gives an existing note another type.
+- **Reload type definitions**. Definitions also reload when a file in the
+  types folder changes.
+
+On the Obsidian CLI (desktop, Obsidian 1.12.2 or later):
+
+```sh
+obsidian shelftype                        # what Shelftype is, and the types
+obsidian shelftype:types                  # the types, their folders and fields
+obsidian shelftype:types format=json      # every type's full schema
+obsidian shelftype:describe type=person   # one type, with an example command
+obsidian shelftype:new:person first_name=Ada last_name=Lovelace \
+  emails=ada@example.com,countess@example.com
+```
+
+Each type has its own `shelftype:new:<type>` command, so `obsidian help` shows
+that type's real flags. Lists take comma-separated items or a JSON array;
+objects and lists of objects take JSON; links take a note name. The command
+prints the path of the new note, or a line starting `Error:`.
+
+## Working with other plugins
+
+- **Periodic Notes** keeps deciding the name and folder of periodic notes. A
+  type marked `periodic: daily` reads them from its settings. Leave Periodic
+  Notes' template setting empty and Shelftype fills the note in when it
+  appears, whether Calendar, Periodic Notes or anything else created it.
+- **Templater** is the escape hatch. A body template may contain Templater
+  tags. Shelftype fills its own placeholders first, so field values are fixed,
+  then hands the note to Templater. Without Templater it warns and leaves the
+  tags in place.
+- **Dataview** and similar query blocks work inside an embed, and see the
+  note they are shown on as the current note.
+
+## Installing it into a vault
+
+```sh
+npm install
+npm run build -- --vault /path/to/your/vault
+```
+
+That builds the plugin into `<vault>/.obsidian/plugins/shelftype/`. Enable
+Shelftype under Community plugins. Without `--vault`, the build goes to
+`dist/shelftype/`.
+
+## Developing
+
+```sh
+npm install
+npm run vault:setup    # download the test vault's third-party plugins
+npm run build:vault    # build Shelftype into vault/
+npm test               # types, format, lint, unit tests
+```
+
+`vault/` is a test vault. Open it in Obsidian as a vault and enable community
+plugins. `npm run dev` rebuilds into it on every change.
+
+`npm run test:acceptance` runs the acceptance test against that vault in a
+running Obsidian, through the Obsidian CLI. It creates notes, checks them and
+deletes them again. It reaches the vault through `scripts/ob`, which addresses
+it by ID: the CLI matches vault names without regard to case, so naming a
+vault `vault` can reach one called `Vault`.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

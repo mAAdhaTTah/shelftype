@@ -113,3 +113,16 @@
   color: var(--text-error);
   min-height: 1.5em;
 }
+
+/*
+ * The editor pads the end of the note so it can scroll past its last line.
+ * With an embed below, that padding would be a screen-high gap between the
+ * note and its embed, so it moves to after the embed.
+ */
+.cm-sizer.shelftype-has-embed > .cm-contentContainer > .cm-content {
+  padding-bottom: var(--size-4-8) !important;
+}
+.cm-sizer.shelftype-has-embed > .shelftype-embed {
+  margin-top: 0;
+  padding-bottom: 30vh;
+}
