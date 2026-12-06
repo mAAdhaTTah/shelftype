@@ -70,6 +70,28 @@
 .shelftype-panel {
   margin-bottom: var(--size-4-2);
 }
+.shelftype-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  padding: var(--size-2-2) 0;
+}
+.shelftype-panel-heading:hover {
+  color: var(--text-normal);
+}
+.shelftype-panel-heading .collapse-indicator {
+  position: static;
+  padding: 0;
+  opacity: 1;
+  color: var(--text-faint);
+}
+.shelftype-panel.is-collapsed .shelftype-panel-body {
+  display: none;
+}
 .shelftype-panel:not(.shelftype-show-empty) .shelftype-field-empty {
   display: none;
 }

@@ -6,11 +6,14 @@ export interface ShelftypeSettings {
   typesFolder: string;
   /** Apply a type to empty notes created in its folder. */
   applyOnCreate: boolean;
+  /** Whether the fields panel on notes is folded to its heading. */
+  panelCollapsed: boolean;
 }
 
 export const DEFAULT_SETTINGS: ShelftypeSettings = {
   typesFolder: "_meta/types",
   applyOnCreate: true,
+  panelCollapsed: false,
 };
 
 export class ShelftypeSettingTab extends PluginSettingTab {

@@ -74,7 +74,13 @@ export default class ShelftypePlugin extends Plugin {
     this.addSettingTab(new ShelftypeSettingTab(this.app, this));
 
     this.panel = this.addChild(
-      new FieldsPanel(this.app, this.objects, this.host),
+      new FieldsPanel(this.app, this.objects, this.host, {
+        get: () => this.settings.panelCollapsed,
+        set: collapsed => {
+          this.settings.panelCollapsed = collapsed;
+          void this.saveSettings();
+        },
+      }),
     );
 
     this.addCommand({

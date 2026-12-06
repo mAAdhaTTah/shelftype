@@ -147,6 +147,9 @@ a list or group of those. A change is written to frontmatter as you make it.
 This is the only place a note's fields are edited. There is no edit dialog
 and no inline widget syntax.
 
+- The panel's heading names the note's types. Clicking it folds the panel
+  down to that heading, for every note, and Obsidian remembers it. The
+  **Edit this object's fields** command unfolds it.
 - Fields with no value yet are tucked behind a "Show N empty fields" toggle,
   apart from required ones.
 - The type's action buttons sit under the fields.

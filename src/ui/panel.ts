@@ -5,7 +5,14 @@
  * properties block stays for whatever the types do not define, with the rows
  * for the panel's fields hidden, so each value is edited in one place.
  */
-import { App, Component, debounce, MarkdownView, TFile } from "obsidian";
+import {
+  App,
+  Component,
+  debounce,
+  MarkdownView,
+  setIcon,
+  TFile,
+} from "obsidian";
 import { actionApplies, runAction } from "../actions";
 import {
   mergeActions,
@@ -39,6 +46,8 @@ export class FieldsPanel extends Component {
     private app: App,
     private objects: ObjectService,
     private host: EditorHost,
+    /** Whether panels are folded to their heading; kept across restarts. */
+    private collapsed: { get(): boolean; set(collapsed: boolean): void },
   ) {
     super();
   }
@@ -67,12 +76,28 @@ export class FieldsPanel extends Component {
     const first =
       rows.find(r => !r.el.hasClass("shelftype-field-empty")) ?? rows[0];
     if (!mounted || !first) return false;
+    this.setCollapsed(false);
     if (first.el.hasClass("shelftype-field-empty")) {
       mounted.el.addClass("shelftype-show-empty");
     }
     first.el.scrollIntoView({ block: "nearest" });
     first.editor.focus();
     return true;
+  }
+
+  /** Fold or unfold every panel, and remember it. */
+  private setCollapsed(collapsed: boolean): void {
+    if (this.collapsed.get() !== collapsed) this.collapsed.set(collapsed);
+    for (const mounted of this.mounted.values()) this.showFold(mounted.el);
+  }
+
+  private showFold(el: HTMLElement): void {
+    const collapsed = this.collapsed.get();
+    el.toggleClass("is-collapsed", collapsed);
+    el.querySelector(".collapse-indicator")?.toggleClass(
+      "is-collapsed",
+      collapsed,
+    );
   }
 
   private unmount(view: MarkdownView): void {
@@ -120,11 +145,18 @@ export class FieldsPanel extends Component {
       this.unmount(view);
       return;
     }
-    const key = JSON.stringify([file.path, view.getMode(), fields, actions]);
+    const title = types.map(t => t.label).join(" · ");
+    const key = JSON.stringify([
+      file.path,
+      view.getMode(),
+      title,
+      fields,
+      actions,
+    ]);
     let mounted = this.mounted.get(view);
     if (mounted?.key !== key || mounted.el.parentElement !== parent) {
       this.unmount(view);
-      mounted = this.mount(view, file, parent, key, fields, actions);
+      mounted = this.mount(view, file, parent, key, title, fields, actions);
     }
 
     const frontmatter = this.frontmatter(file);
@@ -144,6 +176,7 @@ export class FieldsPanel extends Component {
     file: TFile,
     parent: HTMLElement,
     key: string,
+    title: string,
     fields: FieldDef[],
     actions: ActionDef[],
   ): Mounted {
@@ -156,10 +189,31 @@ export class FieldsPanel extends Component {
       ":scope > .metadata-container, :scope > .shelftype-header, :scope > .cm-contentContainer",
     );
     parent.insertBefore(el, anchor);
+
+    // A heading that folds the panel away, as the properties heading does.
+    const heading = el.createDiv({
+      cls: "shelftype-panel-heading",
+      attr: { role: "button", tabindex: "0", "aria-label": "Fold fields" },
+    });
+    setIcon(
+      heading.createDiv({ cls: "collapse-indicator collapse-icon" }),
+      "right-triangle",
+    );
+    heading.createDiv({ cls: "shelftype-panel-title", text: title });
+    const toggleFold = () => this.setCollapsed(!this.collapsed.get());
+    heading.addEventListener("click", toggleFold);
+    heading.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleFold();
+      }
+    });
+    this.showFold(el);
+    const body = el.createDiv({ cls: "shelftype-panel-body" });
     parent.addClass("shelftype-has-panel");
 
     const saves = new Map<string, ReturnType<typeof debounce>>();
-    const rows = buildFieldRows(el, this.host, fields, (field, final) => {
+    const rows = buildFieldRows(body, this.host, fields, (field, final) => {
       let save = saves.get(field.name);
       if (!save) {
         save = debounce(() => void this.write(view, field), 500, true);
@@ -185,7 +239,7 @@ export class FieldsPanel extends Component {
       }
     }
     if (empty > 0) {
-      const toggle = el.createEl("button", {
+      const toggle = body.createEl("button", {
         cls: "shelftype-empty-toggle clickable-icon",
         attr: { type: "button" },
       });
@@ -206,7 +260,7 @@ export class FieldsPanel extends Component {
 
     const buttons = new Map<string, HTMLButtonElement>();
     if (actions.length > 0) {
-      const bar = el.createDiv({ cls: "shelftype-actions" });
+      const bar = body.createDiv({ cls: "shelftype-actions" });
       for (const action of actions) {
         const button = bar.createEl("button", {
           cls: "shelftype-action",

@@ -565,6 +565,7 @@ const main = async () => {
       const view = await openNote("${PEOPLE}/Ada Lovelace.md", "${mode}");
       const el = await panelOf(view, "${PEOPLE}/Ada Lovelace.md");
       if (!el) return null;
+      if (el.classList.contains("is-collapsed")) el.querySelector(".shelftype-panel-heading").click();
       const properties = view.contentEl.querySelector(".metadata-container");
       if (properties.classList.contains("is-collapsed")) properties.querySelector(".metadata-properties-heading").click();
       await sleep(1500);
@@ -573,6 +574,7 @@ const main = async () => {
       const rows = [...now.querySelectorAll("[data-field]")];
       return {
         count: view.contentEl.querySelectorAll(".shelftype-panel").length,
+        heading: now.querySelector(".shelftype-panel-heading").innerText.trim(),
         all: rows.length,
         shown: rows.filter(shown).map(r => r.dataset.field),
         labels: rows.filter(shown).map(r => r.querySelector(".shelftype-field-label").innerText),
@@ -588,6 +590,7 @@ const main = async () => {
       panel,
       {
         count: 1,
+        heading: "Person",
         all: 17,
         shown: ["first_name", "last_name", "emails"],
         labels: ["First name *", "Last name *", "Emails"],
@@ -924,10 +927,17 @@ const main = async () => {
     const view = await openNote("${multi}", "preview");
     const panel = await panelOf(view, "${multi}");
     const before = document.querySelectorAll(".modal").length;
+    const plugin = app.plugins.plugins.shelftype;
+    const bodyShown = () => panel.querySelector(".shelftype-panel-body").offsetHeight > 0;
+    panel.querySelector(".shelftype-panel-heading").click();
+    await sleep(300);
+    const folded = { heading: panel.querySelector(".shelftype-panel-heading").innerText.trim(), body: bodyShown(), height: panel.offsetHeight < 60, remembered: plugin.settings.panelCollapsed };
     app.commands.executeCommandById("shelftype:edit-object");
     await sleep(300);
     const names = [...panel.querySelectorAll("[data-field]")].map(e => e.dataset.field);
     const result = {
+      folded,
+      unfolded: bodyShown() && plugin.settings.panelCollapsed === false,
       modals: document.querySelectorAll(".modal").length - before,
       focused: document.activeElement?.closest("[data-field]")?.dataset.field,
       has: ["first_name", "emails", "slug", "share"].every(n => names.includes(n)),
@@ -942,9 +952,16 @@ const main = async () => {
     return result;
   `);
   expectEqual(
-    "the edit command opens no dialog: it puts the cursor in the panel, which has the fields of both types",
+    "the panel folds to its heading; the edit command unfolds it and puts the cursor in it, with no dialog",
     edit,
     {
+      folded: {
+        heading: "Person · Web",
+        body: false,
+        height: true,
+        remembered: true,
+      },
+      unfolded: true,
       modals: 0,
       focused: "first_name",
       has: true,
