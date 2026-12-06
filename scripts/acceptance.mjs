@@ -925,19 +925,30 @@ const main = async () => {
   }
   const edit = ev(`
     const view = await openNote("${multi}", "preview");
-    const panel = await panelOf(view, "${multi}");
+    let panel = await panelOf(view, "${multi}");
     const before = document.querySelectorAll(".modal").length;
-    const plugin = app.plugins.plugins.shelftype;
     const bodyShown = () => panel.querySelector(".shelftype-panel-body").offsetHeight > 0;
     panel.querySelector(".shelftype-panel-heading").click();
     await sleep(300);
-    const folded = { heading: panel.querySelector(".shelftype-panel-heading").innerText.trim(), body: bodyShown(), height: panel.offsetHeight < 60, remembered: plugin.settings.panelCollapsed };
+    const folded = {
+      heading: panel.querySelector(".shelftype-panel-heading").innerText.trim(),
+      body: bodyShown(),
+      height: panel.offsetHeight < 60,
+      remembered: app.loadLocalStorage("shelftype-panel-fold-${multi}"),
+    };
+    // Another note is not folded, and this one still is when reopened.
+    const other = await openNote("${PEOPLE}/Ada Lovelace.md", "preview");
+    folded.other = (await panelOf(other, "${PEOPLE}/Ada Lovelace.md")).querySelector(".shelftype-panel-body").offsetHeight > 0;
+    await openNote("${multi}", "preview");
+    await sleep(500);
+    panel = await panelOf(app.workspace.activeLeaf.view, "${multi}");
+    folded.reopened = panel.isConnected && !bodyShown();
     app.commands.executeCommandById("shelftype:edit-object");
     await sleep(300);
     const names = [...panel.querySelectorAll("[data-field]")].map(e => e.dataset.field);
     const result = {
       folded,
-      unfolded: bodyShown() && plugin.settings.panelCollapsed === false,
+      unfolded: bodyShown() && app.loadLocalStorage("shelftype-panel-fold-${multi}") === null,
       modals: document.querySelectorAll(".modal").length - before,
       focused: document.activeElement?.closest("[data-field]")?.dataset.field,
       has: ["first_name", "emails", "slug", "share"].every(n => names.includes(n)),
@@ -952,14 +963,16 @@ const main = async () => {
     return result;
   `);
   expectEqual(
-    "the panel folds to its heading; the edit command unfolds it and puts the cursor in it, with no dialog",
+    "the panel folds per note and stays folded on reopening; the edit command unfolds it and puts the cursor in it, with no dialog",
     edit,
     {
       folded: {
         heading: "Person · Web",
         body: false,
         height: true,
-        remembered: true,
+        remembered: "1",
+        other: true,
+        reopened: true,
       },
       unfolded: true,
       modals: 0,

@@ -44,6 +44,12 @@ class TypeSuggestModal extends FuzzySuggestModal<TypeDef> {
   }
 }
 
+/**
+ * Where a note's panel fold is remembered: in Obsidian's local storage, by
+ * path, as Obsidian remembers the fold of the note's properties.
+ */
+const foldKey = (path: string) => `shelftype-panel-fold-${path}`;
+
 export default class ShelftypePlugin extends Plugin {
   settings: ShelftypeSettings = DEFAULT_SETTINGS;
   registry!: TypeRegistry;
@@ -75,12 +81,24 @@ export default class ShelftypePlugin extends Plugin {
 
     this.panel = this.addChild(
       new FieldsPanel(this.app, this.objects, this.host, {
-        get: () => this.settings.panelCollapsed,
-        set: collapsed => {
-          this.settings.panelCollapsed = collapsed;
-          void this.saveSettings();
-        },
+        get: path => this.app.loadLocalStorage(foldKey(path)) === "1",
+        set: (path, collapsed) =>
+          this.app.saveLocalStorage(foldKey(path), collapsed ? "1" : null),
       }),
+    );
+    // A note's fold follows it when it is renamed, and goes when it does.
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        if (this.app.loadLocalStorage(foldKey(oldPath)) === "1") {
+          this.app.saveLocalStorage(foldKey(oldPath), null);
+          this.app.saveLocalStorage(foldKey(file.path), "1");
+        }
+      }),
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", file =>
+        this.app.saveLocalStorage(foldKey(file.path), null),
+      ),
     );
 
     this.addCommand({

@@ -46,8 +46,11 @@ export class FieldsPanel extends Component {
     private app: App,
     private objects: ObjectService,
     private host: EditorHost,
-    /** Whether panels are folded to their heading; kept across restarts. */
-    private collapsed: { get(): boolean; set(collapsed: boolean): void },
+    /** Whether a note's panel is folded to its heading. */
+    private collapsed: {
+      get(path: string): boolean;
+      set(path: string, collapsed: boolean): void;
+    },
   ) {
     super();
   }
@@ -76,7 +79,7 @@ export class FieldsPanel extends Component {
     const first =
       rows.find(r => !r.el.hasClass("shelftype-field-empty")) ?? rows[0];
     if (!mounted || !first) return false;
-    this.setCollapsed(false);
+    this.setCollapsed(mounted.path, false);
     if (first.el.hasClass("shelftype-field-empty")) {
       mounted.el.addClass("shelftype-show-empty");
     }
@@ -85,14 +88,18 @@ export class FieldsPanel extends Component {
     return true;
   }
 
-  /** Fold or unfold every panel, and remember it. */
-  private setCollapsed(collapsed: boolean): void {
-    if (this.collapsed.get() !== collapsed) this.collapsed.set(collapsed);
-    for (const mounted of this.mounted.values()) this.showFold(mounted.el);
+  /** Fold or unfold a note's panel, wherever it is open, and remember it. */
+  private setCollapsed(path: string, collapsed: boolean): void {
+    if (this.collapsed.get(path) !== collapsed) {
+      this.collapsed.set(path, collapsed);
+    }
+    for (const mounted of this.mounted.values()) {
+      if (mounted.path === path) this.showFold(mounted.el, path);
+    }
   }
 
-  private showFold(el: HTMLElement): void {
-    const collapsed = this.collapsed.get();
+  private showFold(el: HTMLElement, path: string): void {
+    const collapsed = this.collapsed.get(path);
     el.toggleClass("is-collapsed", collapsed);
     el.querySelector(".collapse-indicator")?.toggleClass(
       "is-collapsed",
@@ -200,7 +207,8 @@ export class FieldsPanel extends Component {
       "right-triangle",
     );
     heading.createDiv({ cls: "shelftype-panel-title", text: title });
-    const toggleFold = () => this.setCollapsed(!this.collapsed.get());
+    const toggleFold = () =>
+      this.setCollapsed(file.path, !this.collapsed.get(file.path));
     heading.addEventListener("click", toggleFold);
     heading.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") {
@@ -208,7 +216,7 @@ export class FieldsPanel extends Component {
         toggleFold();
       }
     });
-    this.showFold(el);
+    this.showFold(el, file.path);
     const body = el.createDiv({ cls: "shelftype-panel-body" });
     parent.addClass("shelftype-has-panel");
 
