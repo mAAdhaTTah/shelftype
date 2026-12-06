@@ -10,7 +10,6 @@ import { registerCli } from "./cli";
 import {
   inputFields,
   isCreatable,
-  mergeFields,
   type FieldDef,
   type TypeDef,
 } from "./core/schema";
@@ -24,7 +23,7 @@ import {
 import { EmbedManager } from "./ui/embed";
 import type { EditorHost } from "./ui/fieldEditor";
 import { FormModal } from "./ui/formModal";
-import { registerWidgets } from "./ui/widgets";
+import { FieldsPanel } from "./ui/panel";
 
 class TypeSuggestModal extends FuzzySuggestModal<TypeDef> {
   constructor(
@@ -50,6 +49,7 @@ export default class ShelftypePlugin extends Plugin {
   registry!: TypeRegistry;
   objects!: ObjectService;
   private embeds!: EmbedManager;
+  private panel!: FieldsPanel;
   private host!: EditorHost;
   /** IDs of the per-type commands currently registered. */
   private typeCommands = new Set<string>();
@@ -73,12 +73,9 @@ export default class ShelftypePlugin extends Plugin {
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
     this.addSettingTab(new ShelftypeSettingTab(this.app, this));
 
-    registerWidgets(this, {
-      app: this.app,
-      objects: this.objects,
-      registry: this.registry,
-      host: this.host,
-    });
+    this.panel = this.addChild(
+      new FieldsPanel(this.app, this.objects, this.host),
+    );
 
     this.addCommand({
       id: "new-object",
@@ -94,9 +91,16 @@ export default class ShelftypePlugin extends Plugin {
       id: "edit-object",
       name: "Edit this object's fields",
       checkCallback: checking => {
-        const file = this.app.workspace.getActiveFile();
-        if (!file || this.objects.typesOf(file).length === 0) return false;
-        if (!checking) this.openEditForm(file);
+        const view = this.activeView;
+        const file = view?.file;
+        if (!view || !file || this.objects.typesOf(file).length === 0) {
+          return false;
+        }
+        if (!checking && !this.panel.focus(view)) {
+          new Notice(
+            "Shelftype shows a note's fields in live preview and reading view.",
+          );
+        }
         return true;
       },
     });
@@ -147,7 +151,14 @@ export default class ShelftypePlugin extends Plugin {
         }),
       );
 
-      const refresh = debounce(() => this.embeds.refreshAll(), 50, true);
+      const refresh = debounce(
+        () => {
+          this.panel.refreshAll();
+          this.embeds.refreshAll();
+        },
+        50,
+        true,
+      );
       this.registerEvent(this.app.workspace.on("layout-change", refresh));
       this.registerEvent(this.app.workspace.on("file-open", refresh));
       this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
@@ -192,7 +203,10 @@ export default class ShelftypePlugin extends Plugin {
     }
   }
 
-  /** The form that creates an object: the type's form fields, then create. */
+  /**
+   * The dialog that creates an object: the type's form fields, then create.
+   * Once the note exists, its fields are edited in the panel on the note.
+   */
   openCreateForm(
     type: TypeDef,
     values: Record<string, unknown> = {},
@@ -242,24 +256,6 @@ export default class ShelftypePlugin extends Plugin {
         }
         await this.app.workspace.getLeaf(false).openFile(file);
       },
-    });
-    modal.open();
-    return modal;
-  }
-
-  /** The form that edits an object: every input field of all its types. */
-  openEditForm(file: TFile): FormModal {
-    const fields = mergeFields(this.objects.typesOf(file)).filter(
-      f => !f.relation,
-    );
-    const frontmatter =
-      this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
-    const modal = new FormModal(this.app, this.host, {
-      title: `Edit ${file.basename}`,
-      submitLabel: "Save",
-      fields,
-      values: { ...frontmatter },
-      onSubmit: values => this.objects.setFields(file, values),
     });
     modal.open();
     return modal;

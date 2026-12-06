@@ -1,5 +1,5 @@
 /**
- * One editor per field type, shared by forms and inline widgets, so a field
+ * One editor per field type, shared by the creation dialog and the fields panel, so a field
  * looks and behaves the same wherever it is edited.
  */
 import { AbstractInputSuggest, App, setIcon, TFile } from "obsidian";

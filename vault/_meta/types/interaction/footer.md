@@ -1,13 +1,3 @@
-## Summary
-
-```shelftype
-field: summary
-```
-
-```shelftype
-action: remove-from-inbox
-```
-
 ## Recent Interactions
 
 ```dataviewjs

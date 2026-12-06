@@ -21,7 +21,8 @@ The name nods to Anytype, one of the inspirations.
 ## Confirmed decisions
 
 Each item was confirmed by the operator in the brainstorm on 2026-12-06.
-Items 16 to 18 were added by the operator the same day, during the build.
+Items 16 to 18 were added by the operator the same day, during the build, and
+item 19 while first testing it.
 
 1. **Name and home.** The plugin is called Shelftype. The repository is
    public, on GitHub, under `mAAdhaTTah`.
@@ -97,6 +98,14 @@ Items 16 to 18 were added by the operator the same day, during the build.
     `.obsidian/plugins/shelftype/` folder. This is how the operator installs
     it into their real vault. The agent uses it with the repo's test vault
     only; the rule against writing to `~/Documents/Vault` still applies.
+19. **One editing UI.** A note's fields are edited in one place: a fields
+    panel generated from the type definition, shown where the note's
+    properties sit. It replaces both the edit dialog and the inline field
+    widgets, and it carries the type's action buttons. The creation dialog
+    is the same form, in a dialog only because the note does not exist yet.
+    Meta Bind's syntax is not a goal; editing frontmatter from the type
+    definition is. Where the acceptance test below says "field widgets", read
+    "the fields panel".
 
 ## Guidance for the implementing agent
 

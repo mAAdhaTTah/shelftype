@@ -7,7 +7,8 @@
 .shelftype-header {
   margin-bottom: var(--size-4-4);
 }
-.cm-sizer > .shelftype-embed {
+.cm-sizer > .shelftype-embed,
+.cm-sizer > .shelftype-panel {
   /* Line the embed up with the editor's text column. */
   max-width: var(--file-line-width);
   width: 100%;
@@ -16,7 +17,8 @@
   padding-left: var(--file-margins);
   padding-right: var(--file-margins);
 }
-.is-readable-line-width .cm-sizer > .shelftype-embed {
+.is-readable-line-width .cm-sizer > .shelftype-embed,
+.cm-sizer > .shelftype-panel {
   padding-left: 0;
   padding-right: 0;
 }
@@ -24,26 +26,35 @@
   margin-top: var(--size-4-6);
 }
 
-/* Widgets. */
-.shelftype-inline {
-  display: inline-block;
-  vertical-align: baseline;
+/* Field rows: the creation dialog and the fields panel on a note. */
+.shelftype-field {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-3);
+  padding: var(--size-2-2) 0;
 }
-.shelftype-block {
-  margin: var(--size-4-3) 0;
+.shelftype-field-label {
+  flex: 0 0 9em;
+  color: var(--text-muted);
+  font-size: var(--metadata-label-font-size, var(--font-smaller));
 }
-.shelftype-block > .shelftype-widget-field + .shelftype-widget-field {
-  margin-top: var(--size-4-3);
+.shelftype-field-control {
+  flex: 1;
+  min-width: 0;
 }
-.shelftype-widget-label {
-  font-weight: var(--font-semibold);
-  margin-bottom: var(--size-4-1);
+.shelftype-field-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--size-4-1);
 }
-.shelftype-block .shelftype-editor {
+.shelftype-field-stacked > .shelftype-field-label {
+  flex: none;
+}
+.shelftype-field-stacked .shelftype-editor {
   display: block;
 }
-.shelftype-block .shelftype-editor-text > input,
-.shelftype-block .shelftype-editor-link > input,
+.shelftype-editor-text > input,
+.shelftype-editor-link > input,
 .shelftype-editor textarea {
   width: 100%;
 }
@@ -54,13 +65,27 @@
 .shelftype-invalid textarea {
   border-color: var(--text-error);
 }
-.shelftype-missing {
-  color: var(--text-faint);
-  font-family: var(--font-monospace);
-  font-size: var(--font-smaller);
+
+/* The fields panel, where a typed note's properties sit. */
+.shelftype-panel {
+  margin-bottom: var(--size-4-2);
 }
-.shelftype-block > .shelftype-widget-action + .shelftype-widget-action {
-  margin-left: var(--size-4-2);
+.shelftype-panel:not(.shelftype-show-empty) .shelftype-field-empty {
+  display: none;
+}
+.shelftype-empty-toggle {
+  color: var(--text-faint);
+  font-size: var(--font-smaller);
+  padding: var(--size-2-2) 0;
+}
+.shelftype-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+.metadata-property.shelftype-owned {
+  display: none;
 }
 
 /* List and object editors. */
@@ -92,25 +117,7 @@
   color: var(--text-muted);
 }
 
-/* Forms. */
-.shelftype-form .shelftype-form-stacked {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--size-4-2);
-}
-.shelftype-form .shelftype-form-stacked > .setting-item-control {
-  justify-content: flex-start;
-}
-.shelftype-form .shelftype-form-stacked .shelftype-editor {
-  width: 100%;
-}
-.shelftype-form .shelftype-editor-text > input,
-.shelftype-form .shelftype-editor-link > input {
-  width: 16em;
-}
-.shelftype-form .shelftype-list-row .shelftype-editor > input {
-  width: 100%;
-}
+/* The creation dialog. */
 .shelftype-form-error {
   color: var(--text-error);
   min-height: 1.5em;

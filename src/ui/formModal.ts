@@ -1,11 +1,8 @@
 import { App, Modal, Setting } from "obsidian";
 import type { FieldDef } from "../core/schema";
 import { isEmpty, normalizeValue } from "../core/values";
-import {
-  createFieldEditor,
-  type EditorHost,
-  type FieldEditor,
-} from "./fieldEditor";
+import type { EditorHost } from "./fieldEditor";
+import { buildFieldRows, type FieldRow } from "./fieldRows";
 
 export interface FormOptions {
   title: string;
@@ -19,9 +16,9 @@ export interface FormOptions {
   onSubmit(values: Record<string, unknown>): Promise<void>;
 }
 
-/** A form generated from field definitions. Used to create and to edit. */
+/** The dialog that creates an object: the field rows, then a submit. */
 export class FormModal extends Modal {
-  private editors = new Map<string, FieldEditor>();
+  private rows = new Map<string, FieldRow>();
   private errorEl!: HTMLElement;
   private submitting = false;
 
@@ -43,19 +40,14 @@ export class FormModal extends Modal {
       void this.submit();
     });
 
-    for (const field of options.fields) {
-      const setting = new Setting(form).setName(
-        field.required ? `${field.label} *` : field.label,
-      );
-      if (field.description) setting.setDesc(field.description);
-      setting.settingEl.dataset.field = field.name;
-      if (["list", "object", "textarea"].includes(field.type)) {
-        setting.settingEl.addClass("shelftype-form-stacked");
-      }
-      const editor = createFieldEditor(this.host, field, () => undefined);
-      editor.setValue(options.values[field.name]);
-      setting.controlEl.appendChild(editor.el);
-      this.editors.set(field.name, editor);
+    this.rows = buildFieldRows(
+      form,
+      this.host,
+      options.fields,
+      () => undefined,
+    );
+    for (const [name, row] of this.rows) {
+      row.editor.setValue(options.values[name]);
     }
 
     this.errorEl = form.createDiv({ cls: "shelftype-form-error" });
@@ -71,7 +63,7 @@ export class FormModal extends Modal {
 
     const first = options.fields[0];
     if (first)
-      window.setTimeout(() => this.editors.get(first.name)?.focus(), 0);
+      window.setTimeout(() => this.rows.get(first.name)?.editor.focus(), 0);
   }
 
   /** Read and check the form. Exposed so tests can drive it. */
@@ -80,7 +72,7 @@ export class FormModal extends Modal {
     const values: Record<string, unknown> = {};
     try {
       for (const field of this.options.fields) {
-        const raw = this.editors.get(field.name)?.getValue();
+        const raw = this.rows.get(field.name)?.editor.getValue();
         const value = isEmpty(raw) ? undefined : normalizeValue(field, raw);
         if (field.required && isEmpty(value)) {
           throw new Error(`${field.label} is required`);

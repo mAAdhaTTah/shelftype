@@ -1,15 +1,3 @@
-`field:first_name` `field:last_name`
-
-```shelftype
-field: emails
-label: Emails
-```
-
-```shelftype
-field: addresses
-label: Addresses
-```
-
 # Interactions
 
 ```dataview

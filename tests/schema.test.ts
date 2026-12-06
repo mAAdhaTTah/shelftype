@@ -58,7 +58,7 @@ describe("parseTypeDefinition", () => {
   it("parses a full definition with defaults filled in", () => {
     const { type, problems } = parseTypeDefinition(person, "person", parse, {
       template: "\n# Notes\n\n---\n\nmore\n\n",
-      header: "`field:first_name`\n",
+      header: "Above the note.\n",
       footer: "```dataview\nLIST\n```\n",
     });
     expect(problems).toEqual([]);
@@ -72,7 +72,7 @@ describe("parseTypeDefinition", () => {
       form: ["first_name"],
       // Parts are trimmed; a rule inside one is kept.
       template: "# Notes\n\n---\n\nmore",
-      header: "`field:first_name`",
+      header: "Above the note.",
       footer: "```dataview\nLIST\n```",
     });
     expect(type?.fields[0]).toMatchObject({

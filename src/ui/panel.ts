@@ -1,0 +1,296 @@
+/**
+ * The fields panel: on a note that has a type, the type's fields are shown
+ * as a form where the note's properties sit, with the type's action buttons
+ * under them. Editing a field writes it to frontmatter. Obsidian's own
+ * properties block stays for whatever the types do not define, with the rows
+ * for the panel's fields hidden, so each value is edited in one place.
+ */
+import { App, Component, debounce, MarkdownView, TFile } from "obsidian";
+import { actionApplies, runAction } from "../actions";
+import {
+  mergeActions,
+  mergeFields,
+  type ActionDef,
+  type FieldDef,
+} from "../core/schema";
+import { isEmpty, normalizeValue } from "../core/values";
+import type { ObjectService } from "../objects";
+import type { EditorHost } from "./fieldEditor";
+import { buildFieldRows, type FieldRow } from "./fieldRows";
+
+interface Mounted {
+  key: string;
+  path: string;
+  el: HTMLElement;
+  rows: Map<string, FieldRow>;
+  buttons: Map<string, HTMLButtonElement>;
+  /** Writes waiting for the user to stop typing, by field name. */
+  saves: Map<string, ReturnType<typeof debounce>>;
+  observer: MutationObserver;
+  observed: Element | null;
+}
+
+export class FieldsPanel extends Component {
+  private mounted = new Map<MarkdownView, Mounted>();
+  /** Whether panels show the fields that have no value yet. */
+  private showEmpty = false;
+
+  constructor(
+    private app: App,
+    private objects: ObjectService,
+    private host: EditorHost,
+  ) {
+    super();
+  }
+
+  onunload(): void {
+    for (const view of [...this.mounted.keys()]) this.unmount(view);
+  }
+
+  refreshAll(): void {
+    const seen = new Set<MarkdownView>();
+    this.app.workspace.iterateAllLeaves(leaf => {
+      if (leaf.view instanceof MarkdownView) {
+        seen.add(leaf.view);
+        this.refresh(leaf.view);
+      }
+    });
+    for (const view of [...this.mounted.keys()]) {
+      if (!seen.has(view)) this.unmount(view);
+    }
+  }
+
+  /** Put the cursor in the panel's first field. False if there is none. */
+  focus(view: MarkdownView): boolean {
+    const mounted = this.mounted.get(view);
+    const rows = [...(mounted?.rows.values() ?? [])];
+    const first =
+      rows.find(r => !r.el.hasClass("shelftype-field-empty")) ?? rows[0];
+    if (!mounted || !first) return false;
+    if (first.el.hasClass("shelftype-field-empty")) {
+      mounted.el.addClass("shelftype-show-empty");
+    }
+    first.el.scrollIntoView({ block: "nearest" });
+    first.editor.focus();
+    return true;
+  }
+
+  private unmount(view: MarkdownView): void {
+    const mounted = this.mounted.get(view);
+    if (!mounted) return;
+    for (const save of mounted.saves.values()) save.run();
+    mounted.observer.disconnect();
+    const parent = mounted.el.parentElement;
+    parent?.removeClass("shelftype-has-panel");
+    for (const row of Array.from(
+      parent?.querySelectorAll(".shelftype-owned") ?? [],
+    )) {
+      row.removeClass("shelftype-owned");
+    }
+    mounted.el.remove();
+    this.mounted.delete(view);
+  }
+
+  /** The element that holds the properties block in this view. */
+  private parentOf(view: MarkdownView): HTMLElement | null {
+    // Source mode shows the frontmatter as text, so there is nothing to
+    // stand in for.
+    if (view.getMode() === "source" && view.getState().source === true) {
+      return null;
+    }
+    return view.contentEl.querySelector<HTMLElement>(
+      view.getMode() === "preview"
+        ? ".markdown-preview-sizer > .mod-header"
+        : ".cm-sizer",
+    );
+  }
+
+  private frontmatter(file: TFile): Record<string, unknown> {
+    return this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+  }
+
+  private refresh(view: MarkdownView): void {
+    const file = view.file;
+    const types = file ? this.objects.typesOf(file) : [];
+    // A `tags` field only marks where the tags go; Obsidian's row edits them.
+    const fields = mergeFields(types).filter(f => f.type !== "tags");
+    const actions = mergeActions(types);
+    const parent = this.parentOf(view);
+    if (!file || !parent || fields.length + actions.length === 0) {
+      this.unmount(view);
+      return;
+    }
+    const key = JSON.stringify([file.path, view.getMode(), fields, actions]);
+    let mounted = this.mounted.get(view);
+    if (mounted?.key !== key || mounted.el.parentElement !== parent) {
+      this.unmount(view);
+      mounted = this.mount(view, file, parent, key, fields, actions);
+    }
+
+    const frontmatter = this.frontmatter(file);
+    for (const [name, row] of mounted.rows) {
+      if (!row.editor.isBusy()) row.editor.setValue(frontmatter[name]);
+    }
+    const tags = this.objects.tagsOf(file);
+    for (const action of actions) {
+      const button = mounted.buttons.get(action.id);
+      if (button) button.disabled = !actionApplies(action, tags);
+    }
+    this.hideOwnedRows(mounted, parent);
+  }
+
+  private mount(
+    view: MarkdownView,
+    file: TFile,
+    parent: HTMLElement,
+    key: string,
+    fields: FieldDef[],
+    actions: ActionDef[],
+  ): Mounted {
+    const el = createDiv({
+      cls: "shelftype-panel",
+      attr: { "data-path": file.path },
+    });
+    // Where the properties are; failing that, above the header and the text.
+    const anchor = parent.querySelector(
+      ":scope > .metadata-container, :scope > .shelftype-header, :scope > .cm-contentContainer",
+    );
+    parent.insertBefore(el, anchor);
+    parent.addClass("shelftype-has-panel");
+
+    const saves = new Map<string, ReturnType<typeof debounce>>();
+    const rows = buildFieldRows(el, this.host, fields, (field, final) => {
+      let save = saves.get(field.name);
+      if (!save) {
+        save = debounce(() => void this.write(view, field), 500, true);
+        saves.set(field.name, save);
+      }
+      if (final) {
+        save.cancel();
+        void this.write(view, field);
+      } else {
+        save();
+      }
+    });
+
+    // Fields with no value yet are tucked away, so a type with many optional
+    // fields does not push the note down. Decided once, when the panel is
+    // built, so a row does not move while it is being filled in.
+    const frontmatter = this.frontmatter(file);
+    let empty = 0;
+    for (const [name, row] of rows) {
+      if (!row.field.required && isEmpty(frontmatter[name])) {
+        row.el.addClass("shelftype-field-empty");
+        empty++;
+      }
+    }
+    if (empty > 0) {
+      const toggle = el.createEl("button", {
+        cls: "shelftype-empty-toggle clickable-icon",
+        attr: { type: "button" },
+      });
+      const show = (on: boolean) => {
+        el.toggleClass("shelftype-show-empty", on);
+        toggle.setText(
+          on
+            ? "Hide empty fields"
+            : `Show ${empty} empty ${empty === 1 ? "field" : "fields"}`,
+        );
+      };
+      show(this.showEmpty);
+      toggle.addEventListener("click", () => {
+        this.showEmpty = !this.showEmpty;
+        show(this.showEmpty);
+      });
+    }
+
+    const buttons = new Map<string, HTMLButtonElement>();
+    if (actions.length > 0) {
+      const bar = el.createDiv({ cls: "shelftype-actions" });
+      for (const action of actions) {
+        const button = bar.createEl("button", {
+          cls: "shelftype-action",
+          text: action.label,
+          attr: { type: "button", "data-action": action.id },
+        });
+        if (action.style === "primary") button.addClass("mod-cta");
+        button.addEventListener("click", () => {
+          const current = this.app.vault.getAbstractFileByPath(file.path);
+          if (current instanceof TFile) {
+            void runAction(this.app, current, action);
+          }
+        });
+        buttons.set(action.id, button);
+      }
+    }
+
+    const mounted: Mounted = {
+      key,
+      path: file.path,
+      el,
+      rows,
+      buttons,
+      saves,
+      // Obsidian redraws its rows when frontmatter changes, so hide again.
+      observer: new MutationObserver(() => {
+        const now = el.parentElement;
+        if (now) this.hideOwnedRows(mounted, now);
+      }),
+      observed: null,
+    };
+    this.mounted.set(view, mounted);
+    return mounted;
+  }
+
+  /** Hide Obsidian's property rows for the fields the panel edits. */
+  private hideOwnedRows(mounted: Mounted, parent: HTMLElement): void {
+    const container = parent.querySelector(":scope > .metadata-container");
+    if (container !== mounted.observed) {
+      mounted.observer.disconnect();
+      mounted.observed = container;
+      if (container) {
+        mounted.observer.observe(container, { childList: true, subtree: true });
+      }
+    }
+    if (!container) return;
+    const owned = new Set([...mounted.rows.keys()].map(n => n.toLowerCase()));
+    for (const row of Array.from(
+      container.querySelectorAll<HTMLElement>(".metadata-property"),
+    )) {
+      const name = row.dataset.propertyKey?.toLowerCase() ?? "";
+      const hide = owned.has(name);
+      if (row.hasClass("shelftype-owned") !== hide) {
+        row.toggleClass("shelftype-owned", hide);
+      }
+    }
+  }
+
+  private async write(view: MarkdownView, field: FieldDef): Promise<void> {
+    const mounted = this.mounted.get(view);
+    const row = mounted?.rows.get(field.name);
+    const file = mounted && this.app.vault.getAbstractFileByPath(mounted.path);
+    if (!row || !(file instanceof TFile)) return;
+    let value: unknown;
+    try {
+      const raw = row.editor.getValue();
+      value = isEmpty(raw) ? undefined : normalizeValue(field, raw);
+      row.el.removeClass("shelftype-invalid");
+    } catch {
+      row.el.addClass("shelftype-invalid");
+      return;
+    }
+    const current = this.frontmatter(file)[field.name];
+    if (JSON.stringify(current ?? null) === JSON.stringify(value ?? null)) {
+      return;
+    }
+    // An emptied field stays in frontmatter as an empty value of its kind,
+    // so the key keeps its place.
+    const empty = field.type === "list" ? [] : "";
+    await this.objects.setField(
+      file,
+      field.name,
+      isEmpty(value) && current !== undefined ? empty : value,
+      true,
+    );
+  }
+}

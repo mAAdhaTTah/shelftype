@@ -74,6 +74,12 @@ const ev = code => {
         const parent = view.getMode() === "preview" ? ".markdown-preview-sizer > .mod-" + position : ".cm-sizer";
         return view.contentEl.querySelector(parent + " > .shelftype-" + position + '[data-path="' + CSS.escape(path) + '"]');
       });
+    const panelOf = (view, path) =>
+      until(() => view.contentEl.querySelector('.shelftype-panel[data-path="' + CSS.escape(path) + '"]'));
+    const activePanel = () => {
+      const view = app.workspace.activeLeaf.view;
+      return panelOf(view, view.file.path);
+    };
     const activeEmbed = () => {
       const view = app.workspace.activeLeaf.view;
       return embedOf(view, view.file.path);
@@ -393,7 +399,7 @@ const main = async () => {
   let form = ev(`
     app.commands.executeCommandById("shelftype:new-person");
     const modal = await until(() => document.querySelector(".modal.shelftype-form"));
-    const labels = [...modal.querySelectorAll("[data-field] .setting-item-name")].map(e => e.innerText);
+    const labels = [...modal.querySelectorAll("[data-field] .shelftype-field-label")].map(e => e.innerText);
     type(modal.querySelector('[data-field="first_name"] input'), "Form");
     type(modal.querySelector('[data-field="last_name"] input'), "Person");
     modal.querySelector(".shelftype-form-submit").click();
@@ -436,7 +442,7 @@ const main = async () => {
   form = ev(`
     app.commands.executeCommandById("shelftype:new-interaction");
     const modal = await until(() => document.querySelector(".modal.shelftype-form"));
-    const labels = [...modal.querySelectorAll("[data-field] .setting-item-name")].map(e => e.innerText);
+    const labels = [...modal.querySelectorAll("[data-field] .shelftype-field-label")].map(e => e.innerText);
     const field = name => modal.querySelector('[data-field="' + name + '"]');
     type(field("title").querySelector("input"), "Form meeting");
     type(field("date").querySelector("input"), "2026-12-04");
@@ -489,7 +495,7 @@ const main = async () => {
   form = ev(`
     app.commands.executeCommandById("shelftype:new-daily");
     const modal = await until(() => document.querySelector(".modal.shelftype-form"));
-    const labels = [...modal.querySelectorAll("[data-field] .setting-item-name")].map(e => e.innerText);
+    const labels = [...modal.querySelectorAll("[data-field] .shelftype-field-label")].map(e => e.innerText);
     const today = modal.querySelector('[data-field="date"] input').value;
     type(modal.querySelector('[data-field="date"] input'), "2026-12-08");
     modal.querySelector(".shelftype-form-submit").click();
@@ -520,7 +526,7 @@ const main = async () => {
   );
 
   // ---------------------------------------------------------------------
-  group("Embedded content and field widgets");
+  group("Embedded content and the fields panel");
   for (const mode of ["source", "preview"]) {
     const label = mode === "source" ? "editor" : "reading view";
     const embed = ev(`
@@ -532,8 +538,7 @@ const main = async () => {
         count: view.contentEl.querySelectorAll(".shelftype-embed").length,
         sections: [...el.querySelectorAll(".shelftype-embed-section")].map(s => s.dataset.type),
         headings: [...el.querySelectorAll("h1,h2")].map(h => h.innerText),
-        fields: [...el.querySelectorAll("[data-field]")].map(f => f.dataset.field),
-        values: [...el.querySelectorAll("input")].map(i => i.value),
+        fields: el.querySelectorAll("[data-field], input").length,
         dataview: !!el.querySelector(".dataview"),
         // Still there, and taking up room, after the view has settled.
         visible: await (async () => {
@@ -544,17 +549,53 @@ const main = async () => {
       };
     `);
     expectEqual(
-      `person (${label}): the embed is shown once, with its widgets and query`,
+      `person (${label}): the footer is shown once, with its query and no fields`,
       embed,
       {
         mode,
         count: 1,
         sections: ["person"],
         headings: ["Interactions"],
-        fields: ["first_name", "last_name", "emails", "addresses"],
-        values: ["Ada", "Lovelace", "ada@example.com"],
+        fields: 0,
         dataview: true,
         visible: true,
+      },
+    );
+    const panel = ev(`
+      const view = await openNote("${PEOPLE}/Ada Lovelace.md", "${mode}");
+      const el = await panelOf(view, "${PEOPLE}/Ada Lovelace.md");
+      if (!el) return null;
+      const properties = view.contentEl.querySelector(".metadata-container");
+      if (properties.classList.contains("is-collapsed")) properties.querySelector(".metadata-properties-heading").click();
+      await sleep(1500);
+      const now = await panelOf(view, "${PEOPLE}/Ada Lovelace.md");
+      const shown = e => e.offsetHeight > 0;
+      const rows = [...now.querySelectorAll("[data-field]")];
+      return {
+        count: view.contentEl.querySelectorAll(".shelftype-panel").length,
+        all: rows.length,
+        shown: rows.filter(shown).map(r => r.dataset.field),
+        labels: rows.filter(shown).map(r => r.querySelector(".shelftype-field-label").innerText),
+        values: rows.filter(shown).flatMap(r => [...r.querySelectorAll("input")].map(i => i.value)),
+        toggle: now.querySelector(".shelftype-empty-toggle").innerText,
+        whereThePropertiesAre: now.nextElementSibling === properties,
+        native: [...properties.querySelectorAll(".metadata-property")].filter(shown).map(r => r.dataset.propertyKey),
+        hidden: [...properties.querySelectorAll(".metadata-property")].filter(r => !shown(r)).map(r => r.dataset.propertyKey),
+      };
+    `);
+    expectEqual(
+      `person (${label}): the panel shows the type's fields where the properties are`,
+      panel,
+      {
+        count: 1,
+        all: 17,
+        shown: ["first_name", "last_name", "emails"],
+        labels: ["First name *", "Last name *", "Emails"],
+        values: ["Ada", "Lovelace", "ada@example.com"],
+        toggle: "Show 14 empty fields",
+        whereThePropertiesAre: true,
+        native: ["tags"],
+        hidden: ["first_name", "last_name", "emails"],
       },
     );
   }
@@ -568,7 +609,8 @@ const main = async () => {
   );
   ev(`
     const view = await openNote("${PEOPLE}/Ada Lovelace.md", "source");
-    const el = await embedOf(view, "${PEOPLE}/Ada Lovelace.md");
+    const el = await panelOf(view, "${PEOPLE}/Ada Lovelace.md");
+    el.querySelector(".shelftype-empty-toggle").click();
     type(el.querySelector('[data-field="first_name"] input'), "Augusta Ada");
     el.querySelector('[data-field="emails"] .shelftype-list-add').click();
     const emails = el.querySelectorAll('[data-field="emails"] input');
@@ -580,7 +622,7 @@ const main = async () => {
     () => frontmatter(`${PEOPLE}/Ada Lovelace.md`).addresses?.length === 1,
   );
   expectEqual(
-    "person: text and list widgets write to frontmatter",
+    "person: text and list fields in the panel write to frontmatter",
     frontmatter(`${PEOPLE}/Ada Lovelace.md`),
     {
       tags: ["person"],
@@ -591,11 +633,11 @@ const main = async () => {
     },
   );
   check(
-    "person: a widget follows a change made to frontmatter elsewhere",
+    "person: the panel follows a change made to frontmatter elsewhere",
     ev(`
       const file = app.vault.getAbstractFileByPath("${PEOPLE}/Ada Lovelace.md");
       await app.fileManager.processFrontMatter(file, fm => { fm.last_name = "King"; });
-      const input = (await activeEmbed()).querySelector('[data-field="last_name"] input');
+      const input = (await activePanel()).querySelector('[data-field="last_name"] input');
       return await until(() => input.value === "King");
     `),
   );
@@ -603,40 +645,43 @@ const main = async () => {
   const interactionEmbed = ev(`
     const view = await openNote("${cliInteraction}", "preview");
     const el = await embedOf(view, "${cliInteraction}");
+    const panel = await panelOf(view, "${cliInteraction}");
     await until(() => el.innerText.includes("2026-12-04 Form meeting"));
     return {
       headings: [...el.querySelectorAll("h2")].map(h => h.innerText),
-      summary: el.querySelector('[data-field="summary"] textarea')?.value,
-      button: el.querySelector("button.shelftype-action")?.innerText,
-      disabled: el.querySelector("button.shelftype-action")?.disabled,
+      summary: panel.querySelector('[data-field="summary"] textarea')?.value,
+      button: panel.querySelector("button.shelftype-action")?.innerText,
+      disabled: panel.querySelector("button.shelftype-action")?.disabled,
+      inFooter: el.querySelectorAll("button.shelftype-action, textarea").length,
       related: el.innerText.includes("2026-12-04 Form meeting"),
     };
   `);
   expectEqual(
-    "interaction: the embed shows the summary widget, the action and the query",
+    "interaction: the panel has the summary and the action, the footer the query",
     interactionEmbed,
     {
-      headings: ["Summary", "Recent Interactions"],
+      headings: ["Recent Interactions"],
       summary: "Talked about types",
       button: "Remove from inbox",
       disabled: false,
+      inFooter: 0,
       related: true,
     },
   );
   ev(`
-    const el = await activeEmbed();
+    const el = await activePanel();
     type(el.querySelector('[data-field="summary"] textarea'), "Talked about types\\nand widgets");
   `);
   await waitFor(() => frontmatter(cliInteraction).summary.includes("widgets"));
   expectEqual(
-    "interaction: the summary widget writes to frontmatter",
+    "interaction: the summary field writes to frontmatter",
     frontmatter(cliInteraction).summary,
     "Talked about types\nand widgets",
   );
 
   group('The "Remove from inbox" action');
   ev(
-    `document.querySelector(".workspace-leaf.mod-active .shelftype-embed button.shelftype-action").click();`,
+    `document.querySelector(".workspace-leaf.mod-active .shelftype-panel button.shelftype-action").click();`,
   );
   await waitFor(() => !frontmatter(cliInteraction).tags.includes("inbox"));
   expectEqual(
@@ -647,7 +692,7 @@ const main = async () => {
   check(
     "the button is disabled once the note is out of the inbox",
     ev(
-      `return await until(() => document.querySelector(".workspace-leaf.mod-active .shelftype-embed button.shelftype-action").disabled)`,
+      `return await until(() => document.querySelector(".workspace-leaf.mod-active .shelftype-panel button.shelftype-action").disabled)`,
     ),
   );
   check(
@@ -812,8 +857,12 @@ const main = async () => {
     await until(() => plugin.objects.typesOf(file).length === 2);
     const view = await openNote("${multi}", "preview");
     const el = await embedOf(view, "${multi}");
-    await until(() => el.querySelectorAll(".shelftype-embed-section").length === 2 && el.querySelector('[data-field="share"] input'));
-    el.querySelector('[data-field="share"] input').click();
+    const panel = await until(async () => {
+      const p = await panelOf(view, "${multi}");
+      return p?.querySelector('[data-field="share"] input') && p;
+    });
+    await until(() => el.querySelectorAll(".shelftype-embed-section").length === 2);
+    panel.querySelector('[data-field="share"] input').click();
     return {
       types: plugin.objects.typesOf(file).map(t => t.name),
       fields: plugin.objects.fieldsOf(file).map(f => f.name).filter(n => ["first_name", "slug", "share"].includes(n)),
@@ -831,7 +880,7 @@ const main = async () => {
   );
   await waitFor(() => frontmatter(multi).share === true);
   expectEqual(
-    "a widget from the second type writes to the same note",
+    "a field from the second type writes to the same note",
     frontmatter(multi).share,
     true,
   );
@@ -843,7 +892,6 @@ const main = async () => {
       const el = await embedOf(view, "${multi}", "header");
       const footer = await embedOf(view, "${multi}");
       if (!el || !footer) return { found: [!!el, !!footer] };
-      await until(() => el.querySelector('[data-field="slug"] input'));
       await sleep(1500);
       const now = await embedOf(view, "${multi}", "header");
       const root = view.contentEl.querySelector("${mode}" === "preview" ? ".markdown-preview-view" : ".cm-scroller");
@@ -864,7 +912,7 @@ const main = async () => {
       header,
       {
         sections: ["web"],
-        text: "Web page:",
+        text: "This note is published on the web.",
         visible: true,
         belowProperties: true,
         aboveFooter: true,
@@ -872,42 +920,40 @@ const main = async () => {
       },
     );
   }
-  ev(`
-    const view = app.workspace.activeLeaf.view;
-    const el = await embedOf(view, "${multi}", "header");
-    type(el.querySelector('[data-field="slug"] input'), "writing/from-header");
-  `);
-  await waitFor(() => frontmatter(multi).slug === "writing/from-header");
-  expectEqual(
-    "header: a widget in it writes to frontmatter",
-    frontmatter(multi).slug,
-    "writing/from-header",
-  );
-
   const edit = ev(`
-    await openNote("${multi}", "preview");
+    const view = await openNote("${multi}", "preview");
+    const panel = await panelOf(view, "${multi}");
+    const before = document.querySelectorAll(".modal").length;
     app.commands.executeCommandById("shelftype:edit-object");
-    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
-    const names = [...modal.querySelectorAll("[data-field]")].map(e => e.dataset.field);
-    const values = {
-      first_name: modal.querySelector('[data-field="first_name"] input').value,
-      share: modal.querySelector('[data-field="share"] input').checked,
+    await sleep(300);
+    const names = [...panel.querySelectorAll("[data-field]")].map(e => e.dataset.field);
+    const result = {
+      modals: document.querySelectorAll(".modal").length - before,
+      focused: document.activeElement?.closest("[data-field]")?.dataset.field,
+      has: ["first_name", "emails", "slug", "share"].every(n => names.includes(n)),
+      values: {
+        first_name: panel.querySelector('[data-field="first_name"] input').value,
+        share: panel.querySelector('[data-field="share"] input').checked,
+      },
     };
-    type(modal.querySelector('[data-field="company"] input'), "Acme");
-    type(modal.querySelector('[data-field="slug"] input'), "writing/form-person");
-    modal.querySelector(".shelftype-form-submit").click();
-    await until(() => !document.querySelector(".modal.shelftype-form"));
-    await closeModals();
-    return { title: modal.querySelector(".modal-title").innerText, has: ["first_name", "emails", "slug", "share"].every(n => names.includes(n)), values };
+    type(panel.querySelector('[data-field="slug"] input'), "writing/form-person");
+    await until(() => app.metadataCache.getFileCache(view.file)?.frontmatter?.slug);
+    type(panel.querySelector('[data-field="company"] input'), "Acme");
+    return result;
   `);
-  expectEqual("the edit form shows the fields of both types, filled in", edit, {
-    title: "Edit Form Person",
-    has: true,
-    values: { first_name: "Form", share: true },
-  });
-  await waitFor(() => frontmatter(multi).slug);
   expectEqual(
-    "saving the edit form writes the changed fields and keeps the rest",
+    "the edit command opens no dialog: it puts the cursor in the panel, which has the fields of both types",
+    edit,
+    {
+      modals: 0,
+      focused: "first_name",
+      has: true,
+      values: { first_name: "Form", share: true },
+    },
+  );
+  await waitFor(() => frontmatter(multi).company);
+  expectEqual(
+    "editing in the panel writes the changed fields and keeps the rest",
     frontmatter(multi),
     {
       tags: ["inbox", "person", "web"],

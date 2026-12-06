@@ -1,1 +1,1 @@
-Web page: `field:slug`
+*This note is published on the web.*

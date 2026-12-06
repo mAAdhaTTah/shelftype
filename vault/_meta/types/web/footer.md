@@ -1,5 +1,3 @@
 ## Publishing
 
-```shelftype
-fields: [slug, published_at, share]
-```
+Notes with `share` turned on are published at their `slug`.

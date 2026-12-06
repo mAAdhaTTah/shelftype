@@ -2,9 +2,8 @@
 
 Shelftype is an Obsidian plugin that makes a vault a system of typed objects.
 One type definition says what a kind of note is: its frontmatter fields, where
-it lives, the body it starts from, the form that creates and edits it, the
-inline widgets that edit it in place, and the content embedded on every note
-of that type.
+it lives, the body it starts from, the form that creates and edits it, its
+action buttons, and the content embedded on every note of that type.
 
 It also registers commands on the Obsidian CLI, so an agent can list the
 types, read a type's fields, and create an object with every field given as a
@@ -60,28 +59,15 @@ actions:
 ---
 ```
 
-And its `footer.md`:
-
-````markdown
-## Summary
-
-```shelftype
-field: summary
-```
-
-```shelftype
-action: remove-from-inbox
-```
-````
-
 From that folder you get:
 
 - A **New interaction** command that opens a form and creates the note at
   `objects/interactions/<date> <title>.md`, tagged `inbox` and `interaction`.
 - `obsidian shelftype:new:interaction title=... participants=...`, which does
   the same with no form.
-- The footer below every interaction, in reading view and in the editor,
-  with a text area bound to `summary` and a working button.
+- A fields panel on every interaction, where the note's properties sit, in
+  reading view and in the editor: the same form, filled in, saving as you
+  edit, with the "Remove from inbox" button under it.
 - The type applied to any empty note that appears in `objects/interactions`.
 
 [docs/type-definitions.md](docs/type-definitions.md) is the full reference,
@@ -94,7 +80,7 @@ how Templater fits in. The test vault's definitions in
 In Obsidian:
 
 - **New &lt;type&gt;**, one per type, and **New object…** to pick a type.
-- **Edit this object's fields** opens a form with every field of the note.
+- **Edit this object's fields** puts the cursor in the note's fields panel.
 - **Add a type to this note…** gives an existing note another type.
 - **Reload type definitions**. Definitions also reload when anything in the
   types folder changes.

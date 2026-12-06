@@ -136,38 +136,32 @@ periodic. It does not matter what created the file: Calendar, Periodic Notes,
 the file explorer, a sync client, or an agent writing to disk. A file that
 already has content is left alone. This can be turned off in settings.
 
-## Headers, footers and widgets
+## The fields panel
+
+A note that has a type shows the type's fields as a form where its
+properties sit, in reading view and in live preview. It is the form that
+created the note, filled in. Each field's editor comes from its type: a text
+box, text area, number box, checkbox, date picker, dropdown, note picker, or
+a list or group of those. A change is written to frontmatter as you make it.
+
+This is the only place a note's fields are edited. There is no edit dialog
+and no inline widget syntax.
+
+- Fields with no value yet are tucked behind a "Show N empty fields" toggle,
+  apart from required ones.
+- The type's action buttons sit under the fields.
+- Obsidian's own properties block stays below the panel for whatever the
+  type does not define: `tags`, and any stray keys. Its rows for the panel's
+  fields are hidden, so each value has one editor.
+- Source mode shows the frontmatter as text and has no panel.
+
+## Headers and footers
 
 `header.md` is rendered above the content of every note that has the type,
 below the title and properties. `footer.md` is rendered below the content.
 Both show in reading view and in the editor, and neither is written into the
 note. Queries in them (Dataview and the like) see the note as the current
 file.
-
-Widgets edit the note's frontmatter in place. They work in a header or
-footer, and also in the body of any note that has the type: blocks everywhere, the
-inline spelling in reading view only.
-
-````markdown
-`field:first_name` `action:remove-from-inbox`
-
-```shelftype
-field: emails
-label: Emails
-```
-
-```shelftype
-fields: [slug, published_at]
-```
-
-```shelftype
-action: remove-from-inbox
-```
-````
-
-The widget comes from the field's type: a text box, text area, number box,
-checkbox, date picker, dropdown, note picker, or a list of any of those. A
-block shows a label when `label` is given (`true` for the field's own label).
 
 ## Actions
 
@@ -186,6 +180,7 @@ actions:
 | `set`        | `field`, `value` | Sets a field to a fixed value.  |
 | `command`    | `command`        | Runs an Obsidian command by ID. |
 
+A type's actions are shown as buttons in the fields panel of its notes.
 `style: default` makes the button plain instead of accented. A tag action's
 button is disabled when it would change nothing.
 
@@ -209,10 +204,8 @@ tag order alone decides.
   the same name, the earlier type's definition wins, so the primary type has
   the last word on any clash.
 - _Headers and footers_ are all shown, each stacked in type order.
-- _Widgets_ bind to the combined fields, so a widget for a mixin's field
-  works on any note that has the mixin.
 - _Actions_ are the union by `id`; the earlier type's action wins a clash.
-- _The edit form_ shows the combined fields.
+- _The fields panel_ shows the combined fields and actions.
 
 **What can have only one answer.** A note has one path and one body, and
 both belong to the type it was created as, which is its primary type:
