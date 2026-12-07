@@ -28,7 +28,10 @@ export async function runAction(
 ): Promise<void> {
   if (action.do === "command") {
     if (!executeCommand(app, action.command ?? "")) {
-      new Notice(`Shelftype: no command with ID ${action.command}`);
+      new Notice(
+        `The "${action.label}" action runs the command "${action.command}", but Obsidian has no command with that ID. Check "command:" under the action "${action.id}" in the type's type.md. A command's ID looks like "plugin-id:command-name".`,
+        10000,
+      );
     }
     return;
   }

@@ -82,6 +82,8 @@ In Obsidian:
 - **New &lt;type&gt;**, one per type, and **New object…** to pick a type.
 - **Edit this object's fields** puts the cursor in the note's fields panel.
 - **Add a type to this note…** gives an existing note another type.
+- **New type…** starts a type: it asks for a name, folder and filename, and
+  writes a starter `type.md`.
 - **Reload type definitions**. Definitions also reload when anything in the
   types folder changes.
 
@@ -94,12 +96,18 @@ obsidian shelftype:types format=json      # every type's full schema
 obsidian shelftype:describe type=person   # one type, with an example command
 obsidian shelftype:new:person first_name=Ada last_name=Lovelace \
   emails=ada@example.com,countess@example.com
+obsidian shelftype:new-type name=book folder=objects/books  # start a type
+obsidian shelftype:check                  # problems in the definitions
+obsidian shelftype:docs                   # the type-definition format
 ```
 
 Each type has its own `shelftype:new:<type>` command, so `obsidian help` shows
 that type's real flags. Lists take comma-separated items or a JSON array;
 objects and lists of objects take JSON; links take a note name. The command
 prints the path of the new note, or a line starting `Error:`.
+
+`shelftype:check` is how to find out why a definition is not doing what it
+should. Each problem gives the file and line, what is wrong, and the fix.
 
 ## Working with other plugins
 

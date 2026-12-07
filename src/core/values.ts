@@ -93,17 +93,21 @@ export function normalizeValue(field: FieldDef, value: unknown): unknown {
     }
     case "link":
       if (value === "") return undefined;
-      return typeof value === "string" ? toLink(value) : fail("a note name");
+      return typeof value === "string"
+        ? toLink(value)
+        : fail("a note's name, such as Ada Lovelace");
     case "list": {
       const item = field.of;
-      if (!Array.isArray(value) || !item) return fail("a list");
+      if (!Array.isArray(value) || !item) {
+        return fail(`a list, written as ${valueHint(field)}`);
+      }
       return value
         .map(v => normalizeValue({ ...item, name: field.name }, v))
         .filter(v => !isEmpty(v));
     }
     case "object": {
       if (typeof value !== "object" || Array.isArray(value)) {
-        return fail("an object");
+        return fail(`an object, written as ${valueHint(field)}`);
       }
       const input = value as Record<string, unknown>;
       const known = field.fields ?? [];
@@ -112,7 +116,7 @@ export function normalizeValue(field: FieldDef, value: unknown): unknown {
         const sub = known.find(f => f.name === key);
         if (!sub) {
           throw new ValueError(
-            `${field.name}: unknown key "${key}" (it has ${known.map(f => f.name).join(", ")})`,
+            `${field.name}: "${key}" is not one of its keys. Remove it, or use one of: ${known.map(f => f.name).join(", ")}`,
           );
         }
         const v = normalizeValue(
@@ -138,7 +142,7 @@ export function parseValue(field: FieldDef, raw: string): unknown {
         items = JSON.parse(text);
       } catch (error) {
         throw new ValueError(
-          `${field.name}: invalid JSON array (${(error as Error).message})`,
+          `${field.name}: the value starts with [ but is not a valid JSON array (${(error as Error).message}). Write it as ${valueHint(field)}`,
         );
       }
     } else if (field.of?.type === "object") {

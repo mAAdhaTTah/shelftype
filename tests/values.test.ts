@@ -82,7 +82,9 @@ describe("parseValue", () => {
       { type: "zoom", number: "555" },
     ]);
     expect(() => parseValue(phones, "555")).toThrow(/JSON array of objects/);
-    expect(() => parseValue(phones, '[{"nope":1}]')).toThrow(/unknown key/);
+    expect(() => parseValue(phones, '[{"nope":1}]')).toThrow(
+      /"nope" is not one of its keys/,
+    );
   });
 });
 

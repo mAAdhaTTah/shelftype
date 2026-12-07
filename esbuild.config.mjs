@@ -64,6 +64,8 @@ const context = await esbuild.context({
     ...builtinModules,
   ],
   format: "cjs",
+  // The format reference is bundled so the CLI can print it.
+  loader: { ".md": "text" },
   target: "es2020",
   logLevel: "info",
   sourcemap: prod ? false : "inline",

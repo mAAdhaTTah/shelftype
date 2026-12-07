@@ -2,10 +2,29 @@
 
 A type is a folder in the types folder (`_meta/types` unless changed in
 settings), named after the type. The format is plain data: there is no
-scripting in it. Expect it to change while real types are converted to it;
-the parser lives in `src/core/schema.ts` and reports problems instead of
-failing, so a half-right definition still loads what it can. Problems are
-listed in Shelftype's settings and in the developer console.
+scripting in it. Expect it to change while real types are converted to it.
+
+## Writing a type
+
+1. Start one with the **New type…** command, or from the CLI with
+   `obsidian shelftype:new-type name=book folder=objects/books`. Either
+   creates the type's folder and a starter `type.md` that loads as written.
+2. Edit `type.md`. It reloads when saved; nothing needs restarting.
+3. Run `obsidian shelftype:check`. It reports every problem in every
+   definition: the file and line, what is wrong and what Shelftype did about
+   it, and how to fix it. A definition with problems still loads what it
+   can, so a type can be half right and working.
+
+`obsidian shelftype:docs` prints this document. Problems are also listed in
+Shelftype's settings and in the developer console.
+
+A problem reads like this:
+
+```
+_meta/types/book/type.md:8  (fields › format › type)
+  "choice" is not a field type, so the field is left out.
+  Fix: Use one of: text, textarea, number, boolean, date, datetime, select, link, list, object, tags.
+```
 
 ## The folder
 

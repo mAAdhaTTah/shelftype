@@ -45,7 +45,9 @@ type Values = Record<string, unknown>;
 
 export class ObjectExistsError extends Error {
   constructor(readonly path: string) {
-    super(`${path} already exists`);
+    super(
+      `A note already exists at ${path}, so nothing was created. Change the values that make up its name, or edit that note instead.`,
+    );
   }
 }
 
@@ -255,7 +257,9 @@ export class ObjectService {
       .filter(f => f.required && isEmpty(values[f.name]))
       .map(f => f.name);
     if (missing.length > 0) {
-      throw new ValueError(`missing required: ${missing.join(", ")}`);
+      throw new ValueError(
+        `${missing.join(", ")}: ${missing.length === 1 ? "this required field has" : "these required fields have"} no value. Give ${missing.length === 1 ? "it" : "each"} one.`,
+      );
     }
   }
 
@@ -270,7 +274,7 @@ export class ObjectService {
   ): Promise<TFile> {
     if (!isCreatable(type)) {
       throw new ValueError(
-        `${type.name} has no filename pattern, so it can only be added to an existing note`,
+        `The type "${type.name}" has no "filename", so it cannot be created on its own: it is a mixin. Add it to an existing note with the "Add a type to this note" command, or give it a "filename:" in its type.md.`,
       );
     }
     const folder = this.folderOf(type);
@@ -282,7 +286,7 @@ export class ObjectService {
         date = moment(options.date, "YYYY-MM-DD", true);
         if (!date.isValid()) {
           throw new ValueError(
-            `date: expected YYYY-MM-DD, got "${options.date}"`,
+            `date: expected a date as YYYY-MM-DD, got "${options.date}". Any date in the note's period will do.`,
           );
         }
       }
@@ -296,7 +300,7 @@ export class ObjectService {
       name = fillFilename(type.filename, this.context(type, values, date));
       if (name === "") {
         throw new ValueError(
-          `the filename pattern "${type.filename}" came out empty; give the fields it uses`,
+          `The note's name came out empty from the filename pattern "${type.filename}". Give a value for the fields the pattern uses.`,
         );
       }
     }
@@ -405,7 +409,7 @@ export class ObjectService {
     const overwrite = templaterOverwrite(this.app);
     if (!overwrite) {
       new Notice(
-        `${file.basename} has Templater tags, but Templater is not installed. They were left in place.`,
+        `${file.basename} has Templater tags (<% %>), but Templater is not installed or not enabled, so they were left as written. Enable Templater and run it on the note, or remove the tags from the type's template.md.`,
       );
       return;
     }
@@ -414,7 +418,7 @@ export class ObjectService {
     } catch (error) {
       console.error("Shelftype: Templater failed", error);
       new Notice(
-        `Templater failed on ${file.path}: ${(error as Error).message}`,
+        `Templater failed on ${file.path}: ${(error as Error).message}. The note was created with its Templater tags left as written; fix the tag in the type's template.md.`,
       );
     }
   }

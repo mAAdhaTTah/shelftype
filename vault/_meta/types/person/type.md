@@ -37,10 +37,10 @@ fields:
   - twitter
   - name: circles
     type: list
-    of: { type: link, to: circle }
+    of: link
   - name: outreaches
     type: list
-    of: { type: link, to: outreach }
+    of: link
   - name: websites
     type: list
 form:

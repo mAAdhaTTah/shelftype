@@ -13,6 +13,7 @@ import {
   type FieldDef,
   type TypeDef,
 } from "./core/schema";
+import { formatProblems, type NewTypeOptions } from "./core/problems";
 import { ObjectExistsError, ObjectService } from "./objects";
 import { TypeRegistry } from "./registry";
 import {
@@ -112,7 +113,7 @@ export default class ShelftypePlugin extends Plugin {
           // An empty picker says nothing about why it is empty.
           new Notice(
             this.registry.all().length === 0
-              ? `Shelftype found no types. A type is a folder holding a type.md, inside "${this.settings.typesFolder}".`
+              ? `Shelftype found no types. A type is a folder holding a type.md, inside "${this.settings.typesFolder}". Run "New type" to start one.`
               : "None of the types can be created: each needs a filename, or to be periodic.",
             10000,
           );
@@ -122,6 +123,11 @@ export default class ShelftypePlugin extends Plugin {
           this.openCreateForm(type),
         ).open();
       },
+    });
+    this.addCommand({
+      id: "new-type",
+      name: "New type…",
+      callback: () => this.openNewTypeForm(),
     });
     this.addCommand({
       id: "edit-object",
@@ -234,8 +240,10 @@ export default class ShelftypePlugin extends Plugin {
       });
       this.typeCommands.add(id);
     }
-    for (const [path, problems] of this.registry.problems) {
-      console.warn(`Shelftype: ${path}: ${problems.join("; ")}`);
+    if (this.registry.problems.size > 0) {
+      console.warn(
+        `Shelftype found problems in type definitions:\n\n${formatProblems(this.registry.problems)}`,
+      );
     }
   }
 
@@ -290,6 +298,52 @@ export default class ShelftypePlugin extends Plugin {
           if (!(existing instanceof TFile)) throw error;
           file = existing;
         }
+        await this.app.workspace.getLeaf(false).openFile(file);
+      },
+    });
+    modal.open();
+    return modal;
+  }
+
+  /** The dialog that starts a new type: a folder and a starter type.md. */
+  openNewTypeForm(): FormModal {
+    const text = (name: string, label: string, description: string) => ({
+      name,
+      label,
+      description,
+      type: "text" as const,
+      required: name === "name",
+    });
+    const modal = new FormModal(this.app, this.host, {
+      title: "New type",
+      submitLabel: "Create",
+      fields: [
+        text(
+          "name",
+          "Name",
+          "Letters, digits, - and _. Also the type's tag, and its folder's name.",
+        ),
+        text(
+          "folder",
+          "Folder",
+          "Where notes of this type go, such as objects/books. Empty for the vault root.",
+        ),
+        text(
+          "filename",
+          "Filename",
+          "The name of a new note. Each {{placeholder}} becomes a required field.",
+        ),
+      ],
+      values: { filename: "{{title}}" },
+      onSubmit: async values => {
+        const pick = (key: string) =>
+          typeof values[key] === "string" ? values[key] : undefined;
+        const options: NewTypeOptions = { name: pick("name") ?? "" };
+        const folder = pick("folder");
+        const filename = pick("filename");
+        if (folder !== undefined) options.folder = folder;
+        if (filename !== undefined) options.filename = filename;
+        const file = await this.registry.createType(options);
         await this.app.workspace.getLeaf(false).openFile(file);
       },
     });

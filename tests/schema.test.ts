@@ -14,7 +14,7 @@ const person = `---
 label: Person
 plural: People
 folder: objects/people
-filename: "{{first_name}} {{last_name}}"
+filename: "{{first_name}}"
 tags: [inbox]
 fields:
   - name: first_name
@@ -111,10 +111,13 @@ fields:
     expect(inputFields(type!).map(f => f.name)).toEqual(["date"]);
   });
 
-  it("reports problems without throwing", () => {
+  it("reports problems without throwing: where, what and the fix", () => {
     const { type, problems } = parseTypeDefinition(
       `---
+feilds: []
+filename: "{{titel}}"
 fields:
+  - name: title
   - name: a
     type: nope
   - name: b
@@ -122,20 +125,68 @@ fields:
   - name: c
     type: link
     relation: previous
-form: [zzz]
+  - name: d
+    type: chekbox
+    requried: true
+  - name: e
+    required: "yes"
+form: [zzz, titl]
 actions:
   - id: x
     do: remove-tag
+  - id: y
+    do: delete-tag
 ---`,
       "thing",
       parse,
     );
-    expect(type?.fields.map(f => f.name)).toEqual(["b", "c"]);
-    expect(problems.join("\n")).toMatch(/unknown type "nope"/);
-    expect(problems.join("\n")).toMatch(/select needs options/);
-    expect(problems.join("\n")).toMatch(/relation only works on a periodic/);
-    expect(problems.join("\n")).toMatch(/"zzz" is not an editable field/);
-    expect(problems.join("\n")).toMatch(/remove-tag needs a tag/);
+    expect(type?.fields.map(f => f.name)).toEqual(["title", "b", "c", "e"]);
+    const found = (at: string) => problems.find(p => p.at === at);
+    // Every problem says what to change.
+    for (const problem of problems) {
+      expect(problem.problem).not.toBe("");
+      expect(problem.fix).not.toBe("");
+    }
+    expect(found("feilds")).toMatchObject({
+      line: 2,
+      problem: '"feilds" is not a setting of a type, so it is ignored.',
+    });
+    expect(found("feilds")?.fix).toMatch(/Rename it to "fields"/);
+    expect(found("filename")).toMatchObject({ line: 3 });
+    expect(found("filename")?.fix).toMatch(/Did you mean \{\{title\}\}\?/);
+    expect(found("fields › a › type")).toMatchObject({
+      line: 7,
+      problem: '"nope" is not a field type, so the field is left out.',
+    });
+    expect(found("fields › a › type")?.fix).toMatch(/Use one of: text, /);
+    expect(found("fields › b")).toMatchObject({ line: 8 });
+    expect(found("fields › b")?.problem).toMatch(/select field has no options/);
+    expect(found("fields › c › relation")).toMatchObject({ line: 12 });
+    expect(found("fields › d › requried")?.fix).toMatch(/"required"/);
+    expect(found("fields › d › type")?.fix).toMatch(/one of: text/i);
+    expect(found("fields › e › required")).toMatchObject({ line: 17 });
+    expect(problems.filter(p => p.at === "form").map(p => p.line)).toEqual([
+      18, 18,
+    ]);
+    expect(problems.find(p => /"titl"/.test(p.problem))?.fix).toMatch(
+      /Did you mean "title"\?/,
+    );
+    expect(found("actions › x")).toMatchObject({ line: 20 });
+    expect(found("actions › x")?.problem).toMatch(/needs "tag"/);
+    expect(found("actions › y › do")).toMatchObject({ line: 23 });
+    expect(found("actions › y › do")?.fix).toMatch(/Use one of: remove-tag/);
+  });
+
+  it("says which line broken YAML is on", () => {
+    const { type, problems } = parseTypeDefinition(
+      "---\nfolder: a\nfields:\n  - name: x\n   type: text\n---\n",
+      "thing",
+      parse,
+    );
+    expect(type).toBeNull();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.problem).toMatch(/not valid YAML.*not loaded/);
+    expect(problems[0]?.line).toBeGreaterThanOrEqual(4);
   });
 
   it("has empty parts when their files are missing", () => {
@@ -148,11 +199,17 @@ actions:
       template: "---\ntags: [x]\n---\n\n# Notes\n",
     });
     expect(type?.template).toBe("# Notes");
-    expect(problems.join("\n")).toMatch(/template\.md has frontmatter/);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ at: "template.md", line: 1 });
+    expect(problems[0]?.fix).toMatch(/Delete the block/);
   });
 
   it("rejects a file with no frontmatter or a bad name", () => {
-    expect(parseTypeDefinition("hello", "x", parse).type).toBeNull();
+    const none = parseTypeDefinition("hello", "x", parse);
+    expect(none.type).toBeNull();
+    expect(none.problems[0]?.fix).toMatch(
+      /Start the file with a line of "---"/,
+    );
     expect(
       parseTypeDefinition("---\nfilename: a\n---", "bad name", parse).type,
     ).toBeNull();

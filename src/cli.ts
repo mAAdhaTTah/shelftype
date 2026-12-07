@@ -5,6 +5,9 @@
  *   obsidian shelftype:types           list the types
  *   obsidian shelftype:describe        one type in full
  *   obsidian shelftype:new:<type>      create an object, every field a flag
+ *   obsidian shelftype:new-type        start a new type definition
+ *   obsidian shelftype:check           problems in the type definitions
+ *   obsidian shelftype:docs            the type-definition format
  *
  * One `new` command per type means `obsidian help` shows each type's real
  * flags. Flags are fixed when a command is registered, so when a definition
@@ -18,7 +21,9 @@ import {
   newObjectFlags,
 } from "./core/describe";
 import { inputFields, isCreatable, type TypeDef } from "./core/schema";
-import { parseValue } from "./core/values";
+import typeDefinitionDocs from "../docs/type-definitions.md";
+import { checkReport, type NewTypeOptions } from "./core/problems";
+import { parseValue, ValueError } from "./core/values";
 import type { ObjectService } from "./objects";
 import { unregisterCliHandler } from "./internals";
 import type { TypeRegistry } from "./registry";
@@ -40,6 +45,9 @@ function overview(deps: Deps): string {
     "  shelftype:types                 List the types (format=json for full schemas)",
     "  shelftype:describe type=<name>  Show a type's fields, value formats and an example",
     "  shelftype:new:<type>            Create an object; each field is a flag",
+    "  shelftype:new-type name=<name>  Start a new type: writes a starter type.md",
+    "  shelftype:check                 Report problems in the type definitions",
+    "  shelftype:docs                  Print the type-definition format",
     "",
     `Types: ${types.map(t => t.name).join(", ") || "(none defined)"}`,
     `Type definitions live in: ${deps.registry.folder}/`,
@@ -56,7 +64,7 @@ function listTypes(deps: Deps, params: CliData): string {
     );
   }
   if (types.length === 0) {
-    return `No types defined. Add definition files to ${deps.registry.folder}/`;
+    return `No types are defined. A type is a folder holding a type.md, inside ${deps.registry.folder}/. Run shelftype:new-type name=<name> to start one, shelftype:docs for the format, or shelftype:check if there should be types already.`;
   }
   const rows = types.map(type => {
     const fields = inputFields(type)
@@ -83,10 +91,12 @@ function describe(deps: Deps, params: CliData): string {
       .all()
       .map(t => t.name)
       .join(", ");
+    const types =
+      known === "" ? "No types are defined." : `The types are: ${known}.`;
     return fail(
       name
-        ? `no type "${name}". Types: ${known}`
-        : `give type=<name>. Types: ${known}`,
+        ? `type: there is no type named "${name}". ${types} If "${name}" has a definition, run shelftype:check to see why it did not load.`
+        : `type: give the type to describe, as type=<name>. ${types}`,
     );
   }
   const folder = deps.objects.folderOf(type);
@@ -102,7 +112,11 @@ async function createFromCli(
 ): Promise<string> {
   // Read the definition as it is now, not as it was at registration.
   const type = deps.registry.get(typeName);
-  if (!type) return fail(`the type "${typeName}" is no longer defined`);
+  if (!type) {
+    return fail(
+      `the type "${typeName}" is no longer defined: its definition was removed or stopped loading. Run shelftype:check to see why, and shelftype:types for the types there are.`,
+    );
+  }
   try {
     const values: Record<string, unknown> = {};
     for (const field of inputFields(type)) {
@@ -119,6 +133,33 @@ async function createFromCli(
       await deps.app.workspace.getLeaf(false).openFile(file);
     }
     return file.path;
+  } catch (error) {
+    const message = (error as Error).message;
+    return fail(
+      error instanceof ValueError
+        ? `${message}\nRun shelftype:describe type=${typeName} for every field's format and an example.`
+        : message,
+    );
+  }
+}
+
+async function newType(deps: Deps, params: CliData): Promise<string> {
+  if (params.name === undefined || params.name === "true") {
+    return fail(
+      'name: give the new type a name, as name=<name>, for example name=book. Optional: folder=<where its notes go> and filename=<pattern, such as "{{title}}">.',
+    );
+  }
+  try {
+    const options: NewTypeOptions = { name: params.name };
+    if (params.folder !== undefined) options.folder = params.folder;
+    if (params.filename !== undefined) options.filename = params.filename;
+    const file = await deps.registry.createType(options);
+    return [
+      file.path,
+      "",
+      `The type "${params.name.trim()}" is defined and loaded. Edit that file to add fields; it reloads when saved.`,
+      "Run shelftype:docs for the format, and shelftype:check after editing.",
+    ].join("\n");
   } catch (error) {
     return fail((error as Error).message);
   }
@@ -173,6 +214,49 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       },
     },
     params => describe(deps, params),
+  );
+  register(
+    "shelftype:new-type",
+    "Start a new type: creates its folder and a starter type.md, and prints the path",
+    {
+      name: {
+        value: "<name>",
+        description:
+          "The type's name: letters, digits, - and _. Also its tag and its folder's name",
+        required: true,
+      },
+      folder: {
+        value: "<path>",
+        description:
+          "Folder its notes go in, such as objects/books (default: the vault root)",
+      },
+      filename: {
+        value: "<pattern>",
+        description:
+          'Name of a new note, with {{field}} placeholders (default: "{{title}}"). Each placeholder becomes a required field',
+      },
+    },
+    params => newType(deps, params),
+  );
+  register(
+    "shelftype:check",
+    "Report problems in the type definitions: the file and line, what is wrong, and the fix",
+    null,
+    async () => {
+      // Read the files as they are now, not as of the last reload.
+      await deps.registry.load();
+      return checkReport(
+        deps.registry.problems,
+        deps.registry.all().map(t => t.name),
+        deps.registry.folder,
+      );
+    },
+  );
+  register(
+    "shelftype:docs",
+    "Print the type-definition format: the files of a type, every setting and field type, with examples",
+    null,
+    () => typeDefinitionDocs,
   );
   // One `new` command per creatable type, kept in step with the definitions.
   const registered = new Map<

@@ -88,8 +88,10 @@ const ev = code => {
     return JSON.stringify(result === undefined ? null : result);
   })()`;
   const out = ob("eval", `code=${wrapped}`);
-  if (!out.startsWith("=> ")) throw new Error(`eval failed: ${out}`);
-  return JSON.parse(out.slice(3));
+  // Console output during the eval comes first; the result is the last line.
+  const result = out.split("\n").findLast(line => line.startsWith("=> "));
+  if (!result) throw new Error(`eval failed: ${out}`);
+  return JSON.parse(result.slice(3));
 };
 
 const read = path => readFileSync(join(vault, path), "utf8");
@@ -169,7 +171,7 @@ const cleanup = () =>
         await app.vault.modify(file, content);
       }
     }
-    for (const path of ["objects/gadgets", "_meta/types/gadget"]) {
+    for (const path of ["objects/gadgets", "_meta/types/gadget", "objects/books", "_meta/types/book", "objects/recipes", "_meta/types/recipe", "_meta/types/loose.md"]) {
       const folder = app.vault.getAbstractFileByPath(path);
       if (folder) await app.vault.delete(folder, true);
     }
@@ -212,6 +214,9 @@ const main = async () => {
     "shelftype",
     "shelftype:types",
     "shelftype:describe",
+    "shelftype:new-type",
+    "shelftype:check",
+    "shelftype:docs",
     "shelftype:new:person",
     "shelftype:new:interaction",
     "shelftype:new:daily",
@@ -1060,6 +1065,172 @@ const main = async () => {
   );
 
   // ---------------------------------------------------------------------
+  group("Writing a type: new-type, check and docs");
+  expectEqual(
+    "shelftype:check finds nothing wrong with the vault's types",
+    obReadOnly("shelftype:check"),
+    "No problems found in _meta/types/. 5 types are loaded: daily, interaction, person, web, weekly.",
+  );
+  check(
+    "shelftype:docs prints the format reference",
+    ["# Type definitions", "## Fields", "## Actions", "shelftype:check"].every(
+      s => obReadOnly("shelftype:docs").includes(s),
+    ),
+  );
+  created.push("objects/books/Ada - Notes.md");
+  out = ob(
+    "shelftype:new-type",
+    "name=book",
+    "folder=objects/books",
+    "filename={{author}} - {{title}}",
+  );
+  expectEqual(
+    "shelftype:new-type prints the path of the new definition",
+    out.split("\n")[0],
+    "_meta/types/book/type.md",
+  );
+  expectEqual(
+    "the new type loads as written, with a field per placeholder",
+    [
+      obReadOnly("shelftype:check"),
+      JSON.parse(
+        obReadOnly("shelftype:describe", "type=book", "format=json"),
+      ).fields.map(f => [f.name, f.required]),
+    ],
+    [
+      "No problems found in _meta/types/. 6 types are loaded: book, daily, interaction, person, web, weekly.",
+      [
+        ["author", true],
+        ["title", true],
+      ],
+    ],
+  );
+  await waitFor(() =>
+    obReadOnly("help", "shelftype:new:book").includes("author=<text>"),
+  );
+  expectEqual(
+    "and it creates objects straight away",
+    ob("shelftype:new:book", "author=Ada", "title=Notes"),
+    "objects/books/Ada - Notes.md",
+  );
+  check(
+    "a second type with the same name is refused, with what to do",
+    /^Error: name: a type named "book" already exists at _meta\/types\/book\/type\.md\. Edit that file/.test(
+      obReadOnly("shelftype:new-type", "name=book"),
+    ),
+  );
+  check(
+    "a name that cannot be a type's name is refused, with an example",
+    /^Error: name: "my book" cannot be a type's name\..*such as "book-note"/.test(
+      obReadOnly("shelftype:new-type", "name=my book"),
+    ),
+  );
+  ev(`
+    const file = app.vault.getAbstractFileByPath("_meta/types/book/type.md");
+    await app.vault.modify(file, [
+      "---",
+      "folder: objects/books",
+      'filename: "{{author}} - {{titel}}"',
+      "fields:",
+      "  - name: author",
+      "    required: true",
+      "  - title",
+      "  - name: format",
+      "    type: choice",
+      "  - name: owner",
+      "    type: link",
+      "    to: persn",
+      "---",
+      "",
+    ].join("\\n"));
+    await app.vault.create("_meta/types/loose.md", "stray");
+  `);
+  await waitFor(() => obReadOnly("shelftype:check").startsWith("4 problems"));
+  expectEqual(
+    "shelftype:check gives each problem's file and line, what is wrong, and the fix",
+    obReadOnly("shelftype:check").split("\n\n").slice(1, 5),
+    [
+      [
+        "_meta/types/loose.md",
+        "  This file sits directly in the types folder. A type is a folder, so the file is not loaded.",
+        "  Fix: If it defines a type, move it to _meta/types/loose/type.md. If it is something else, move it out of the types folder.",
+      ].join("\n"),
+      [
+        "_meta/types/book/type.md:3  (filename)",
+        "  The filename uses {{titel}}, which is not one of the type's fields, so it would appear in a note's name as written.",
+        "  Fix: Did you mean {{title}}? A filename can use the type's fields (author, title, owner) and {{date}}, {{time}} and {{type}}.",
+      ].join("\n"),
+      [
+        "_meta/types/book/type.md:9  (fields › format › type)",
+        '  "choice" is not a field type, so the field is left out.',
+        "  Fix: Use one of: text, textarea, number, boolean, date, datetime, select, link, list, object, tags.",
+      ].join("\n"),
+      [
+        "_meta/types/book/type.md:12  (fields › owner › to)",
+        '  The link points at the type "persn", which is not defined, so the note picker offers every note in the vault.',
+        '  Fix: Set "to:" to a defined type (book, daily, interaction, person, web, weekly), define "persn" (shelftype:new-type name=persn), or remove "to" to allow a link to any note.',
+      ].join("\n"),
+    ],
+  );
+  ev(`
+    const file = app.vault.getAbstractFileByPath("_meta/types/book/type.md");
+    await app.vault.modify(file, "---\\nfields:\\n  - name: x\\n   type: text\\n---\\n");
+  `);
+  await waitFor(() => obReadOnly("shelftype:check").includes("not valid YAML"));
+  const yaml = obReadOnly("shelftype:check");
+  check(
+    "broken YAML is reported with its line, and the type is said to be unloaded",
+    /_meta\/types\/book\/type\.md:[45]\n {2}The frontmatter is not valid YAML: .+\. The type is not loaded\.\n {2}Fix: Check the indentation/.test(
+      yaml,
+    ) && !/loaded: book/.test(yaml),
+    yaml,
+  );
+  ev(`
+    await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/book"), true);
+    await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/loose.md"));
+  `);
+  const newType = ev(`
+    app.commands.executeCommandById("shelftype:new-type");
+    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
+    const labels = [...modal.querySelectorAll("[data-field] .shelftype-field-label")].map(e => e.innerText);
+    const filename = modal.querySelector('[data-field="filename"] input').value;
+    type(modal.querySelector('[data-field="name"] input'), "bad name");
+    modal.querySelector(".shelftype-form-submit").click();
+    const error = await until(() => modal.querySelector(".shelftype-form-error").innerText);
+    type(modal.querySelector('[data-field="name"] input'), "recipe");
+    type(modal.querySelector('[data-field="folder"] input'), "objects/recipes");
+    modal.querySelector(".shelftype-form-submit").click();
+    await until(() => !document.querySelector(".modal.shelftype-form"));
+    await until(() => app.workspace.getActiveFile()?.path === "_meta/types/recipe/type.md");
+    const plugin = app.plugins.plugins.shelftype;
+    const made = plugin.registry.get("recipe");
+    const result = {
+      labels, filename,
+      error: error.includes("cannot be a type") && error.includes("book-note"),
+      active: app.workspace.getActiveFile()?.path,
+      type: made && [made.folder, made.filename, made.fields.map(f => f.name)],
+      command: !!app.commands.commands["shelftype:new-recipe"],
+      problems: [...plugin.registry.problems.keys()],
+    };
+    await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/recipe"), true);
+    return result;
+  `);
+  expectEqual(
+    "the New type command asks for a name, folder and filename, and opens a definition that loads",
+    newType,
+    {
+      labels: ["Name *", "Folder", "Filename"],
+      filename: "{{title}}",
+      error: true,
+      active: "_meta/types/recipe/type.md",
+      type: ["objects/recipes", "{{title}}", ["title"]],
+      command: true,
+      problems: [],
+    },
+  );
+  await waitFor(() => obReadOnly("shelftype:check").startsWith("No problems"));
+
+  // ---------------------------------------------------------------------
   group("A vault with no types");
   const noTypes = ev(`
     const plugin = app.plugins.plugins.shelftype;
@@ -1087,8 +1258,7 @@ const main = async () => {
     {
       types: 0,
       pickers: 0,
-      notice:
-        'Shelftype found no types. A type is a folder holding a type.md, inside "_meta/no-such-folder".',
+      notice: `Shelftype found no types. A type is a folder holding a type.md, inside "_meta/no-such-folder". Run "New type" to start one.`,
     },
   );
   check(

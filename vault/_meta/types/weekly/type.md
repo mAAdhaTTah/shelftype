@@ -20,7 +20,6 @@ fields:
     relation: next
   - name: quarter
     type: link
-    to: quarterly
     relation: quarter
 form: []
 ---

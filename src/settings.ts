@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
+import { problemLocation } from "./core/problems";
 import type ShelftypePlugin from "./main";
 
 export interface ShelftypeSettings {
@@ -71,9 +72,14 @@ export class ShelftypeSettingTab extends PluginSettingTab {
         );
     }
     for (const [path, problems] of this.plugin.registry.problems) {
-      new Setting(containerEl)
-        .setName(`Problems in ${path}`)
-        .setDesc(problems.join("; "));
+      for (const problem of problems) {
+        const setting = new Setting(containerEl)
+          .setName(problemLocation(path, problem))
+          .setClass("shelftype-problem");
+        if (problem.at !== "") setting.descEl.createDiv({ text: problem.at });
+        setting.descEl.createDiv({ text: problem.problem });
+        setting.descEl.createDiv({ text: `Fix: ${problem.fix}` });
+      }
     }
   }
 }
