@@ -1060,6 +1060,43 @@ const main = async () => {
   );
 
   // ---------------------------------------------------------------------
+  group("A vault with no types");
+  const noTypes = ev(`
+    const plugin = app.plugins.plugins.shelftype;
+    const folder = plugin.settings.typesFolder;
+    plugin.settings.typesFolder = "_meta/no-such-folder";
+    try {
+      await plugin.registry.load();
+      document.querySelectorAll(".notice").forEach(n => n.remove());
+      app.commands.executeCommandById("shelftype:new-object");
+      await sleep(300);
+      return {
+        types: plugin.registry.all().length,
+        pickers: document.querySelectorAll(".modal-container .prompt").length,
+        notice: [...document.querySelectorAll(".notice")].map(n => n.innerText).join("|"),
+      };
+    } finally {
+      plugin.settings.typesFolder = folder;
+      await plugin.registry.load();
+      await closeModals();
+    }
+  `);
+  expectEqual(
+    "New object says where types go, and opens no empty picker",
+    noTypes,
+    {
+      types: 0,
+      pickers: 0,
+      notice:
+        'Shelftype found no types. A type is a folder holding a type.md, inside "_meta/no-such-folder".',
+    },
+  );
+  check(
+    "the types are back afterwards",
+    ev(`return app.plugins.plugins.shelftype.registry.all().length`) === 5,
+  );
+
+  // ---------------------------------------------------------------------
   group("Afterwards");
   const errors = obReadOnly("dev:errors");
   check(

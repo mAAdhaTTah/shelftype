@@ -32,6 +32,8 @@ class TypeSuggestModal extends FuzzySuggestModal<TypeDef> {
     private choose: (type: TypeDef) => void,
   ) {
     super(plugin.app);
+    this.setPlaceholder("Choose a type");
+    this.emptyStateText = "No type matches.";
   }
   getItems(): TypeDef[] {
     return this.types;
@@ -104,12 +106,22 @@ export default class ShelftypePlugin extends Plugin {
     this.addCommand({
       id: "new-object",
       name: "New object…",
-      callback: () =>
-        new TypeSuggestModal(
-          this,
-          this.registry.all().filter(isCreatable),
-          type => this.openCreateForm(type),
-        ).open(),
+      callback: () => {
+        const types = this.registry.all().filter(isCreatable);
+        if (types.length === 0) {
+          // An empty picker says nothing about why it is empty.
+          new Notice(
+            this.registry.all().length === 0
+              ? `Shelftype found no types. A type is a folder holding a type.md, inside "${this.settings.typesFolder}".`
+              : "None of the types can be created: each needs a filename, or to be periodic.",
+            10000,
+          );
+          return;
+        }
+        new TypeSuggestModal(this, types, type =>
+          this.openCreateForm(type),
+        ).open();
+      },
     });
     this.addCommand({
       id: "edit-object",
