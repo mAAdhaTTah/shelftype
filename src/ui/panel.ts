@@ -239,36 +239,37 @@ export class FieldsPanel extends Component {
       }
     });
 
-    // Fields with no value yet are tucked away, so a type with many optional
-    // fields does not push the note down. Decided once, when the panel is
-    // built, so a row does not move while it is being filled in.
-    const frontmatter = this.frontmatter(file);
-    let empty = 0;
-    for (const [name, row] of rows) {
-      if (!row.field.required && isEmpty(frontmatter[name])) {
-        row.el.addClass("shelftype-field-empty");
-        empty++;
+    // Reclassify on toggle so rows stay put while the user edits them.
+    const toggle = body.createEl("button", {
+      cls: "shelftype-empty-toggle clickable-icon",
+      attr: { type: "button" },
+    });
+    const show = (on: boolean) => {
+      const frontmatter = this.frontmatter(file);
+      let empty = 0;
+      for (const [name, row] of rows) {
+        // Edits can precede the metadata cache. For untouched fields keep
+        // the distinction between a missing value and an unchecked checkbox.
+        const value = saves.has(name)
+          ? row.editor.getValue()
+          : frontmatter[name];
+        const hide = !row.field.required && isEmpty(value);
+        row.el.toggleClass("shelftype-field-empty", hide);
+        if (hide) empty++;
       }
-    }
-    if (empty > 0) {
-      const toggle = body.createEl("button", {
-        cls: "shelftype-empty-toggle clickable-icon",
-        attr: { type: "button" },
-      });
-      const show = (on: boolean) => {
-        el.toggleClass("shelftype-show-empty", on);
-        toggle.setText(
-          on
-            ? "Hide empty fields"
-            : `Show ${empty} empty ${empty === 1 ? "field" : "fields"}`,
-        );
-      };
+      el.toggleClass("shelftype-show-empty", on);
+      toggle.toggle(empty > 0);
+      toggle.setText(
+        on
+          ? "Hide empty fields"
+          : `Show ${empty} empty ${empty === 1 ? "field" : "fields"}`,
+      );
+    };
+    show(this.showEmpty);
+    toggle.addEventListener("click", () => {
+      this.showEmpty = !this.showEmpty;
       show(this.showEmpty);
-      toggle.addEventListener("click", () => {
-        this.showEmpty = !this.showEmpty;
-        show(this.showEmpty);
-      });
-    }
+    });
 
     const buttons = new Map<string, HTMLButtonElement>();
     if (actions.length > 0) {
