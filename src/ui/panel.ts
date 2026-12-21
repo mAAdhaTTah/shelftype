@@ -221,7 +221,11 @@ export class FieldsPanel extends Component {
     parent.addClass("shelftype-has-panel");
 
     const saves = new Map<string, ReturnType<typeof debounce>>();
-    const rows = buildFieldRows(body, this.host, fields, (field, final) => {
+    const host: EditorHost = {
+      app: this.host.app,
+      linkCandidates: field => this.host.linkCandidates(field, file),
+    };
+    const rows = buildFieldRows(body, host, fields, (field, final) => {
       let save = saves.get(field.name);
       if (!save) {
         save = debounce(() => void this.write(view, field), 500, true);

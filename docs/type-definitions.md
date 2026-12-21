@@ -153,10 +153,16 @@ registered type's exact frontmatter tag **and** match the query. An unknown
 `to` with a query gives no suggestions. Omit `to` during migration.
 
 The creation form and fields panel filter results by the text you type and
-show up to 50 matches in query order. A query with no matches stays empty.
+show up to 50 matches in query order. A saved view's limit applies before
+this search. Remove the limit to search all matching notes. In the fields
+panel, `this` refers to the note being edited. Avoid `this` in creation forms
+because the new note does not exist yet. A query with no matches stays empty.
+
 Queries require the Bases core plugin and use internal Obsidian APIs. A
 malformed definition produces a definition warning. If Bases is unavailable
-or a query fails at runtime, the picker shows a notice and no suggestions.
+or a query fails to load, the picker shows a notice and no suggestions.
+If a filter throws on individual notes, the picker skips those notes and
+reports the count and first error.
 You can still type a link manually. Suggestions never validate or rewrite
 stored links or CLI input.
 

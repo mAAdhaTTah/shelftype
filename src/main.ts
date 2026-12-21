@@ -73,7 +73,7 @@ export default class ShelftypePlugin extends Plugin {
     this.objects = new ObjectService(this.app, this.registry);
     this.host = {
       app: this.app,
-      linkCandidates: async field => {
+      linkCandidates: async (field, currentFile) => {
         const target = field.to ? this.registry.get(field.to) : undefined;
         if (field.query !== undefined) {
           if (!field.query || (field.to && !target)) return [];
@@ -83,6 +83,7 @@ export default class ShelftypePlugin extends Plugin {
             file =>
               !this.registry.owns(file) &&
               (!target || this.objects.tagsOf(file).includes(target.tag)),
+            currentFile,
           );
         }
         return target

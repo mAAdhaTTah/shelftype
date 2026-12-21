@@ -10,7 +10,7 @@ import { isEmpty, linkTarget, toLink } from "../core/values";
 export interface EditorHost {
   app: App;
   /** Notes a link field may point at. */
-  linkCandidates(field: FieldDef): Promise<TFile[]>;
+  linkCandidates(field: FieldDef, currentFile?: TFile): Promise<TFile[]>;
 }
 
 export interface FieldEditor {
