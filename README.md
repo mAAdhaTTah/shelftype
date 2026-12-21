@@ -151,6 +151,13 @@ deletes them again. It reaches the vault through `scripts/ob`, which addresses
 it by ID: the CLI matches vault names without regard to case, so naming a
 vault `vault` can reach one called `Vault`.
 
+CI runs the same suite on Linux x64. To reproduce it on a disposable runner
+with Xvfb, xauth and the Electron runtime libraries installed, run the setup
+and build commands above, then run `xvfb-run -a scripts/acceptance-linux`.
+The launcher verifies a pinned Obsidian download and opens a temporary copy
+of the test vault with a fresh profile. Use an isolated runner because it
+enables community plugins and starts Electron with `--no-sandbox`.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Run under xvfb-run on an isolated Linux x64 runner.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+# shellcheck disable=SC2329 # Invoked by the EXIT trap.
+cleanup() {
+  local status=$?
+  if [[ -n ${pid:-} ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" || true
+  fi
+  if (( status != 0 )) && [[ -f "$work/obsidian.log" ]]; then
+    tail -n 100 "$work/obsidian.log" >&2
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Keep test writes and Obsidian's profile and CLI socket private to this run.
+cp -R vault scripts package.json "$work/"
+ln -s "$PWD/node_modules" "$work/node_modules"
+cd "$work"
+version=1.15.1
+curl -fsSL --retry 3 -o obsidian.tar.gz \
+  "https://github.com/obsidianmd/obsidian-releases/releases/download/v$version/obsidian-$version.tar.gz"
+echo '09074f0635ecf366307d808d0fec06c01a87a0bcc66da6d34126ceece0eb8519  obsidian.tar.gz' | sha256sum -c -
+mkdir app bin
+tar -xzf obsidian.tar.gz -C app --strip-components=1
+
+export XDG_CONFIG_HOME="$work/config" XDG_RUNTIME_DIR="$work/run"
+export OBSIDIAN_CONFIG="$XDG_CONFIG_HOME/obsidian/obsidian.json"
+mkdir -p "$XDG_CONFIG_HOME/obsidian" "$XDG_RUNTIME_DIR"
+node -e '
+  const vault = { path: require("fs").realpathSync("vault"), ts: 1, open: true };
+  console.log(JSON.stringify({
+    cli: true, updateDisabled: true, disableGpu: true,
+    vaults: { "0123456789abcdef": vault }
+  }));
+' > "$OBSIDIAN_CONFIG"
+
+# scripts/ob supplies the vault ID to the native CLI.
+ln -s "$work/app/obsidian-cli" bin/obsidian
+export PATH="$work/bin:$PATH"
+app/obsidian --no-sandbox >> obsidian.log 2>&1 &
+pid=$!
+
+# A new profile starts in restricted mode. Wait through the resulting reload.
+deadline=$((SECONDS + 60))
+while kill -0 "$pid" 2>/dev/null && (( SECONDS < deadline )); do
+  case "$(timeout 3 scripts/ob plugins:restrict 2>>obsidian.log || true)" in
+    on) timeout 5 scripts/ob plugins:restrict off ;;
+    off)
+      ready=$(timeout 3 scripts/ob eval 'code=app.workspace.layoutReady && ["shelftype","templater-obsidian","periodic-notes"].every(id => !!app.plugins.plugins[id])' || true)
+      if [[ "$ready" == *"=> true" ]]; then
+        npm run test:acceptance
+        exit 0
+      fi
+      ;;
+  esac
+  sleep 0.5
+done
+echo "Obsidian exited or the test vault did not become ready within 60 seconds." >&2
+exit 1
