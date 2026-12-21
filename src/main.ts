@@ -23,7 +23,7 @@ import {
   type ShelftypeSettings,
 } from "./settings";
 import { EmbedManager } from "./ui/embed";
-import type { EditorHost } from "./ui/fieldEditor";
+import { HOVER_SOURCE, type EditorHost } from "./ui/fieldEditor";
 import { FormModal } from "./ui/formModal";
 import { FieldsPanel } from "./ui/panel";
 
@@ -93,6 +93,11 @@ export default class ShelftypePlugin extends Plugin {
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
     this.addSettingTab(new ShelftypeSettingTab(this.app, this));
+    // Hovering a link in a field shows the note, as in the properties view.
+    this.registerHoverLinkSource(HOVER_SOURCE, {
+      display: "Shelftype",
+      defaultMod: true,
+    });
 
     this.panel = this.addChild(
       new FieldsPanel(this.app, this.objects, this.host, {

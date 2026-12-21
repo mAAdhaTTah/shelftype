@@ -224,6 +224,7 @@ export class FieldsPanel extends Component {
     const host: EditorHost = {
       app: this.host.app,
       linkCandidates: field => this.host.linkCandidates(field, file),
+      sourcePath: file.path,
     };
     const rows = buildFieldRows(body, host, fields, (field, final) => {
       let save = saves.get(field.name);
