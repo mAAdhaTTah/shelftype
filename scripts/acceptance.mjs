@@ -208,6 +208,74 @@ const main = async () => {
   ob("dev:errors", "clear");
 
   // ---------------------------------------------------------------------
+  group("Bases link suggestions");
+  const savedBase = `filters: '!file.inFolder("_meta")'
+views:
+  - type: table
+    name: Circles
+    filters: file.hasTag("circle")
+    sort: [{property: file.basename, direction: DESC}]
+`;
+  const suggestions = ev(`
+    const plugin = app.plugins.plugins.shelftype;
+    const paths = async field => (await plugin.host.linkCandidates(field)).map(f => f.path);
+    const item = name => plugin.registry.get("person").fields.find(f => f.name === name).of;
+    const files = [];
+    try {
+      for (const [path, tag] of [["Zebra.md", "circle"], ["Alpha.md", "circle"], ["_meta/Hidden.md", "circle"], ["Campaign.md", "outreach"]]) {
+        files.push(await app.vault.create(path, "---\\ntags: [" + tag + "]\\n---\\n"));
+      }
+      const base = await app.vault.create("Pick.base", ${JSON.stringify(savedBase)});
+      files.push(base);
+      await until(() => files.slice(0, 4).every(f => app.metadataCache.getFileCache(f)?.frontmatter));
+      const named = {type:"link", query:{base:base.path, view:"Circles"}};
+      const person = plugin.registry.get("person");
+      const modal = plugin.openCreateForm({
+        ...person, form: ["circle"],
+        fields: [{ ...named, name: "circle", label: "Circle" }],
+      });
+      let dropdown;
+      try {
+        const input = modal.contentEl.querySelector("input");
+        input.focus();
+        type(input, "a");
+        await until(() => document.querySelectorAll(".suggestion-item").length === 2);
+        dropdown = [...document.querySelectorAll(".suggestion-item")].map(el => el.textContent);
+      } finally {
+        modal.close();
+      }
+      let invalid = false;
+      try { await paths({type:"link", query:{filters:"bad("}}); }
+      catch { invalid = true; }
+      return {
+        unregistered: !plugin.registry.get("circle") && !plugin.registry.get("outreach"),
+        circles: await paths(item("circles")),
+        outreaches: await paths(item("outreaches")),
+        named: await paths(named),
+        dropdown,
+        unknown: await paths({...named, to:"circle"}),
+        intersection: await paths({...named, to:"person"}),
+        invalid,
+      };
+    } finally {
+      for (const file of files) await app.vault.delete(file);
+    }
+  `);
+  expectEqual(
+    "link lists and single links use native filters and ordering",
+    suggestions,
+    {
+      unregistered: true,
+      circles: ["Alpha.md", "Zebra.md"],
+      outreaches: ["Campaign.md"],
+      named: ["Zebra.md", "Alpha.md"],
+      dropdown: ["Zebra", "Alpha"],
+      unknown: [],
+      intersection: [],
+      invalid: true,
+    },
+  );
+
   group("CLI: help and discovery");
   const help = obReadOnly("help");
   for (const command of [

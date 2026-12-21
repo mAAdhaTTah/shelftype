@@ -88,7 +88,7 @@ Each entry in `fields` is a mapping, or just a name for a plain text field.
 | `date`     | `YYYY-MM-DD`             |                                                         |
 | `datetime` | `YYYY-MM-DD HH:mm`       |                                                         |
 | `select`   | one of the option values | `options`: a list of values, or a mapping value → label |
-| `link`     | `"[[Note name]]"`        | `to`: a type name; `relation`: see Periodic types       |
+| `link`     | `"[[Note name]]"`        | `to`, `query`, and `relation` (see Periodic types)      |
 | `list`     | YAML list                | `of`: a type name or a field mapping. Defaults to text  |
 | `object`   | YAML mapping             | `fields`: the keys, as field definitions                |
 | `tags`     | (not a field)            | Marks where `tags` sits among the keys                  |
@@ -97,8 +97,68 @@ A new note's frontmatter has its keys in field order. `tags` comes first
 unless a field of type `tags` says where it goes. Fields with no value are
 left out.
 
-`to` on a link names the type whose notes are suggested when picking a value.
-It does not have to be a type Shelftype knows about.
+### Link suggestions
+
+Use `to: person` to suggest notes with the registered person type's tag,
+including a custom tag. A bare link suggests all Markdown files. For
+compatibility, an unknown `to` alone also suggests all Markdown files and
+produces a definition warning.
+
+Use `query` to pick notes with [Obsidian Bases](https://help.obsidian.md/bases/syntax).
+This works before the target has a Shelftype type. On a list, put the query on
+the link under `of`. On a single link, put it directly on the field.
+
+```yaml
+fields:
+  - name: circles
+    type: list
+    of:
+      type: link
+      query:
+        filters:
+          and:
+            - file.hasTag("circle")
+            - '!file.inFolder("_meta")'
+        sort:
+          - property: file.basename
+            direction: ASC
+  - name: effort
+    type: link
+    query:
+      filters:
+        and:
+          - file.hasTag("effort")
+          - intensity != "complete"
+```
+
+Bases includes inline and nested tags in `file.hasTag`. The folder exclusion
+above also excludes subfolders of `_meta`. Inline queries take `filters`,
+`sort`, or both, and can include a `formulas` mapping. Each sort entry has a
+property and a direction (`ASC` or `DESC`). The default is ascending basename.
+
+To reuse a saved view's filters and ordering, give the vault-relative path and
+view name together. Keep inline options in the Base itself.
+
+```yaml
+- name: outreach
+  type: link
+  query:
+    base: _meta/bases/People.base
+    view: Outreaches
+```
+
+Queries consider Markdown notes outside the types folder and skip files
+excluded in Obsidian. If you also set `to`, candidates must carry the
+registered type's exact frontmatter tag **and** match the query. An unknown
+`to` with a query gives no suggestions. Omit `to` during migration.
+
+The creation form and fields panel filter results by the text you type and
+show up to 50 matches in query order. A query with no matches stays empty.
+Queries require the Bases core plugin and use internal Obsidian APIs. A
+malformed definition produces a definition warning. If Bases is unavailable
+or a query fails at runtime, the picker shows a notice and no suggestions.
+You can still type a link manually. Suggestions never validate or rewrite
+stored links or CLI input.
 
 ## Placeholders
 

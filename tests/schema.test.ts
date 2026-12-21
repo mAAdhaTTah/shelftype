@@ -265,3 +265,64 @@ describe("notes with several types", () => {
     ]);
   });
 });
+
+describe("link queries", () => {
+  const parseField = (query: string) =>
+    parseTypeDefinition(
+      `---\nfields:\n  - name: target\n    type: link\n    query: ${query}\n---`,
+      "example",
+      parse,
+    );
+
+  it("keeps native filters and sorting without registering a target", () => {
+    const { type, references, problems } = parseTypeDefinition(
+      `---
+fields:
+  - name: circles
+    type: list
+    of:
+      type: link
+      query:
+        filters:
+          and:
+            - file.hasTag("circle")
+            - not: ['file.inFolder("_meta")']
+        sort: [{property: file.basename, direction: ASC}]
+---`,
+      "person",
+      parse,
+    );
+    expect(problems).toEqual([]);
+    expect(references).toEqual([]);
+    expect(type?.fields[0]?.of?.query).toEqual({
+      filters: {
+        and: ['file.hasTag("circle")', { not: ['file.inFolder("_meta")'] }],
+      },
+      sort: [{ property: "file.basename", direction: "ASC" }],
+    });
+  });
+
+  it("accepts a saved view", () => {
+    const { type, problems } = parseField("{base: Lists.base, view: Active}");
+    expect(problems).toEqual([]);
+    expect(type?.fields[0]?.query).toEqual({
+      base: "Lists.base",
+      view: "Active",
+    });
+  });
+
+  it.each([
+    "null",
+    "{}",
+    "{base: Lists.base}",
+    "{base: Lists.base, view: Active, filters: true}",
+    "{filters: {any: [x]}}",
+    "{filters: {and: []}}",
+    "{sort: [{property: file.basename, direction: up}]}",
+    "{filter: typo}",
+  ])("disables invalid query %s without dropping the field", query => {
+    const { type, problems } = parseField(query);
+    expect(problems[0]?.problem).toContain("Invalid link query");
+    expect(type?.fields[0]?.query).toBeNull();
+  });
+});

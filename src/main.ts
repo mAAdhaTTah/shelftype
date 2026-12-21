@@ -6,6 +6,7 @@ import {
   Plugin,
   TFile,
 } from "obsidian";
+import { queryBases } from "./bases";
 import { registerCli } from "./cli";
 import {
   inputFields,
@@ -72,8 +73,18 @@ export default class ShelftypePlugin extends Plugin {
     this.objects = new ObjectService(this.app, this.registry);
     this.host = {
       app: this.app,
-      linkCandidates: field => {
+      linkCandidates: async field => {
         const target = field.to ? this.registry.get(field.to) : undefined;
+        if (field.query !== undefined) {
+          if (!field.query || (field.to && !target)) return [];
+          return queryBases(
+            this.app,
+            field.query,
+            file =>
+              !this.registry.owns(file) &&
+              (!target || this.objects.tagsOf(file).includes(target.tag)),
+          );
+        }
         return target
           ? this.objects.notesOf(target)
           : this.app.vault.getMarkdownFiles();

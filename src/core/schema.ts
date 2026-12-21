@@ -63,6 +63,14 @@ export interface SelectOption {
   label: string;
 }
 
+export type LinkQuery =
+  | { base: string; view: string }
+  | {
+      filters?: unknown;
+      sort?: { property: string; direction: "ASC" | "DESC" }[];
+      formulas?: Record<string, string>;
+    };
+
 export interface FieldDef {
   name: string;
   type: FieldType;
@@ -75,6 +83,8 @@ export interface FieldDef {
   options?: SelectOption[];
   /** `link`: the type the link points at. */
   to?: string;
+  /** null disables suggestions when a query was supplied but invalid. */
+  query?: LinkQuery | null;
   /** `link` on a periodic type: computed from the note's period. */
   relation?: Relation;
   /** `list`: what each item is. */
@@ -150,6 +160,7 @@ export interface Problem {
 
 /** A type named by a link field, to be checked once every type is read. */
 export interface TypeReference {
+  hasQuery?: boolean;
   type: string;
   at: string;
   line?: number;
@@ -227,6 +238,7 @@ const FIELD_KEYS = [
   "default",
   "options",
   "to",
+  "query",
   "relation",
   "of",
   "fields",
@@ -440,6 +452,52 @@ function parseOptions(raw: unknown, ctx: Ctx): SelectOption[] {
   return out;
 }
 
+function nonBlank(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function validFilter(value: unknown): boolean {
+  if (nonBlank(value)) return true;
+  if (!isRecord(value) || Object.keys(value).length !== 1) return false;
+  const children = value.and ?? value.or ?? value.not;
+  return (
+    Array.isArray(children) &&
+    children.length > 0 &&
+    children.every(validFilter)
+  );
+}
+
+function validLinkQuery(raw: unknown): raw is LinkQuery {
+  if (!isRecord(raw)) return false;
+  const keys = Object.keys(raw);
+  if ("base" in raw || "view" in raw) {
+    return (
+      keys.length === 2 &&
+      nonBlank(raw.base) &&
+      raw.base.endsWith(".base") &&
+      nonBlank(raw.view)
+    );
+  }
+  return (
+    keys.every(key => ["filters", "sort", "formulas"].includes(key)) &&
+    ("filters" in raw || "sort" in raw) &&
+    (raw.filters === undefined || validFilter(raw.filters)) &&
+    (raw.formulas === undefined ||
+      (isRecord(raw.formulas) &&
+        Object.values(raw.formulas).every(nonBlank))) &&
+    (raw.sort === undefined ||
+      (Array.isArray(raw.sort) &&
+        raw.sort.length > 0 &&
+        raw.sort.every(
+          item =>
+            isRecord(item) &&
+            Object.keys(item).length === 2 &&
+            nonBlank(item.property) &&
+            (item.direction === "ASC" || item.direction === "DESC"),
+        )))
+  );
+}
+
 function parseField(
   raw: unknown,
   parent: Ctx,
@@ -503,6 +561,26 @@ function parseField(
     field.default = raw.default;
   }
   if (type === "select") field.options = parseOptions(raw.options, ctx);
+  if (raw.query !== undefined) {
+    if (type !== "link") {
+      report(
+        ctx,
+        'Only link fields support "query".',
+        'For a list, put "query" under "of" alongside "type: link".',
+        "query",
+      );
+    } else if (validLinkQuery(raw.query)) {
+      field.query = raw.query;
+    } else {
+      field.query = null;
+      report(
+        ctx,
+        "Invalid link query. Suggestions are disabled.",
+        'Use Bases "filters" or "sort", or specify both "base" and "view".',
+        "query",
+      );
+    }
+  }
   if (type === "link") {
     const to = str(raw.to);
     if (to !== undefined) {
@@ -510,6 +588,7 @@ function parseField(
       const line = ctx.lines.key(ctx.span, "to").line;
       ctx.references.push({
         type: to,
+        ...(raw.query !== undefined ? { hasQuery: true } : {}),
         at: `${ctx.at} › to`,
         ...(line === undefined ? {} : { line }),
       });
