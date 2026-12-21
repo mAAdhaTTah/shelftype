@@ -115,6 +115,7 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
     if (field.default !== undefined) out.default = field.default;
     if (field.options) out.options = field.options.map(o => o.value);
     if (field.to) out.to = field.to;
+    if (field.query !== undefined) out.query = field.query;
     if (field.relation) out.computed = field.relation;
     if (field.of) {
       const { name: _name, label: _label, ...item } = fieldJson(field.of);

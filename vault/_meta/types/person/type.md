@@ -37,10 +37,28 @@ fields:
   - twitter
   - name: circles
     type: list
-    of: link
+    of:
+      type: link
+      query:
+        filters:
+          and:
+            - file.hasTag("circle")
+            - '!file.inFolder("_meta")'
+        sort:
+          - property: file.basename
+            direction: ASC
   - name: outreaches
     type: list
-    of: link
+    of:
+      type: link
+      query:
+        filters:
+          and:
+            - file.hasTag("outreach")
+            - '!file.inFolder("_meta")'
+        sort:
+          - property: file.basename
+            direction: ASC
   - name: websites
     type: list
 form:

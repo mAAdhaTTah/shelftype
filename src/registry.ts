@@ -139,8 +139,8 @@ export class TypeRegistry extends Events {
         problems.push({
           at: reference.at,
           ...(reference.line === undefined ? {} : { line: reference.line }),
-          problem: `The link points at the type "${reference.type}", which is not defined, so the note picker offers every note in the vault.`,
-          fix: `Set "to:" to a defined type (${[...types.keys()].join(", ")}), define "${reference.type}" (shelftype:new-type name=${reference.type}), or remove "to" to allow a link to any note.`,
+          problem: `The link points at the type "${reference.type}", which is not defined, so the note picker offers ${reference.hasQuery ? "no suggestions" : "every note in the vault"}.`,
+          fix: `Set "to:" to a defined type (${[...types.keys()].join(", ")}), define "${reference.type}" (shelftype:new-type name=${reference.type}), or remove "to" to ${reference.hasQuery ? "use the query alone" : "allow a link to any note"}.`,
         });
         this.problems.set(path, problems);
       }

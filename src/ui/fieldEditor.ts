@@ -2,7 +2,7 @@
  * One editor per field type, shared by the creation dialog and the fields panel, so a field
  * looks and behaves the same wherever it is edited.
  */
-import { AbstractInputSuggest, App, setIcon, TFile } from "obsidian";
+import { AbstractInputSuggest, App, Notice, setIcon, TFile } from "obsidian";
 import type { FieldDef } from "../core/schema";
 import { valueToText } from "../core/template";
 import { isEmpty, linkTarget, toLink } from "../core/values";
@@ -10,7 +10,7 @@ import { isEmpty, linkTarget, toLink } from "../core/values";
 export interface EditorHost {
   app: App;
   /** Notes a link field may point at. */
-  linkCandidates(field: FieldDef): TFile[];
+  linkCandidates(field: FieldDef, currentFile?: TFile): Promise<TFile[]>;
 }
 
 export interface FieldEditor {
@@ -26,21 +26,45 @@ export interface FieldEditor {
 type OnChange = (final: boolean) => void;
 
 class NoteSuggest extends AbstractInputSuggest<TFile> {
+  private pending?: Promise<TFile[]>;
+
   constructor(
     app: App,
     private input: HTMLInputElement,
-    private candidates: () => TFile[],
+    private candidates: () => Promise<TFile[]>,
+    private field: FieldDef,
     private picked: () => void,
   ) {
     super(app, input);
+    // Reuse a vault-wide query while typing. Refresh on the next visit.
+    input.addEventListener("blur", () => {
+      this.pending = undefined;
+    });
   }
 
-  protected getSuggestions(query: string): TFile[] {
+  private async queryFiles(): Promise<TFile[]> {
+    try {
+      return await this.candidates();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      new Notice(
+        `Link suggestions unavailable for ${this.field.label}: ${reason}`,
+      );
+      return [];
+    }
+  }
+
+  protected async getSuggestions(query: string): Promise<TFile[]> {
     const q = query.toLowerCase();
-    return this.candidates()
-      .filter(f => f.basename.toLowerCase().includes(q))
-      .sort((a, b) => a.basename.localeCompare(b.basename))
-      .slice(0, 50);
+    const files =
+      this.field.query === undefined
+        ? await this.candidates()
+        : await (this.pending ??= this.queryFiles());
+    const matches = files.filter(f => f.basename.toLowerCase().includes(q));
+    if (this.field.query === undefined) {
+      matches.sort((a, b) => a.basename.localeCompare(b.basename));
+    }
+    return matches.slice(0, 50);
   }
 
   renderSuggestion(file: TFile, el: HTMLElement): void {
@@ -261,6 +285,7 @@ export function createFieldEditor(
         host.app,
         input,
         () => host.linkCandidates(field),
+        field,
         () => onChange(true),
       );
       return inputEditor(
