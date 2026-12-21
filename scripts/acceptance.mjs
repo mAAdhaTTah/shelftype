@@ -738,6 +738,19 @@ views:
       addresses: ["12 St James's Square"],
     },
   );
+  expectEqual(
+    "person: hiding empty fields keeps the newly filled address visible",
+    ev(`
+      const el = await activePanel();
+      const toggle = el.querySelector(".shelftype-empty-toggle");
+      toggle.click();
+      return {
+        visible: el.querySelector('[data-field="addresses"]').offsetHeight > 0,
+        toggle: toggle.innerText,
+      };
+    `),
+    { visible: true, toggle: "Show 13 empty fields" },
+  );
   check(
     "person: the panel follows a change made to frontmatter elsewhere",
     ev(`
