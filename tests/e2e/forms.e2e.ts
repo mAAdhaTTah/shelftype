@@ -1,0 +1,210 @@
+import { it, expect } from "vitest";
+import {
+  evaluate,
+  waitFor,
+  sleep,
+  frontmatter,
+  read,
+} from "./support/obsidian";
+import {
+  reserve,
+  daily,
+  seedDaily,
+  PEOPLE,
+  INTERACTIONS,
+  DAILY,
+  formPerson,
+  formMeeting,
+} from "./support/fixtures";
+
+it("App: create from a command, through a form", async () => {
+  reserve(formPerson, formMeeting, daily(8));
+  seedDaily(3);
+  const person = evaluate(
+    async ({ app, until, openForm, find, type }, PEOPLE) => {
+      const form = await openForm("shelftype:new-person");
+      type(form.input("first_name"), "Form");
+      type(form.input("last_name"), "Person");
+      await form.save();
+      await until(
+        () =>
+          app.workspace.getActiveFile()?.path === `${PEOPLE}/Form Person.md`,
+      );
+      return {
+        title: find(form.modal, ".modal-title").innerText,
+        labels: form.labels,
+        active: app.workspace.getActiveFile()?.path,
+      };
+    },
+    PEOPLE,
+  );
+  expect
+    .soft(
+      [person.title, ...person.labels],
+      "person: the form asks for first and last name",
+    )
+    .toEqual(["New person", "First name *", "Last name *"]);
+  expect
+    .soft(person.active, "person: the new note is opened")
+    .toEqual(`${PEOPLE}/Form Person.md`);
+  expect
+    .soft(
+      frontmatter(`${PEOPLE}/Form Person.md`),
+      "person: path, frontmatter and tags",
+    )
+    .toEqual({
+      tags: ["inbox", "person"],
+      first_name: "Form",
+      last_name: "Person",
+    });
+  expect
+    .soft(
+      evaluate(async ({ closeModals, openForm, type }) => {
+        const form = await openForm("shelftype:new-person");
+        type(form.input("first_name"), "Only");
+        const error = await form.submitInvalid();
+        await closeModals();
+        return error;
+      }) === "Last name is required",
+      "person: the form refuses to submit without a required field",
+    )
+    .toBeTruthy();
+
+  const interaction = evaluate(
+    async ({ app, closeModals, openForm, find, type }) => {
+      const form = await openForm("shelftype:new-interaction");
+      const { field } = form;
+      type(form.input("title"), "Form meeting");
+      type(form.input("date"), "2026-12-04");
+      for (const name of ["Ada Lovelace", "Form Person"]) {
+        type(form.input("participants"), name);
+        find<HTMLButtonElement>(
+          field("participants"),
+          ".shelftype-link-add",
+        ).click();
+      }
+      const pills = [
+        ...field("participants").querySelectorAll<HTMLElement>(
+          ".shelftype-link-pill a",
+        ),
+      ].map(
+        a =>
+          a.innerText +
+          (a.classList.contains("is-unresolved") ? " (unresolved)" : ""),
+      );
+      const venues = [
+        ...field("venue").querySelectorAll<HTMLOptionElement>("option"),
+      ].map(o => o.value + "=" + o.innerText);
+      type(find<HTMLSelectElement>(field("venue"), "select"), "zoom");
+      type(
+        find<HTMLTextAreaElement>(field("summary"), "textarea"),
+        "From the form",
+      );
+      await form.save();
+      await closeModals();
+      return {
+        labels: form.labels,
+        venues,
+        pills,
+        active: app.workspace.getActiveFile()?.path,
+      };
+    },
+  );
+  expect
+    .soft(
+      interaction.pills,
+      "interaction: added participants show as link pills",
+    )
+    .toEqual(["Ada Lovelace", "Form Person"]);
+  const formInteraction = `${INTERACTIONS}/2026-12-04 Form meeting.md`;
+  expect
+    .soft(interaction.labels, "interaction: the form's fields")
+    .toEqual(["Title *", "Date *", "Participants", "Venue", "Summary"]);
+  expect
+    .soft(interaction.venues, "interaction: the venue choices")
+    .toEqual([
+      "=",
+      "google-meet=Google Meet",
+      "zoom=Zoom",
+      "in-person=In Person",
+      "call=Call",
+    ]);
+  expect
+    .soft(interaction.active, "interaction: the new note is opened")
+    .toEqual(formInteraction);
+  expect
+    .soft(
+      frontmatter(formInteraction),
+      "interaction: path, frontmatter and tags",
+    )
+    .toEqual({
+      date: "2026-12-04",
+      title: "Form meeting",
+      venue: "zoom",
+      summary: "From the form",
+      tags: ["inbox", "interaction"],
+      participants: ["[[Ada Lovelace]]", "[[Form Person]]"],
+    });
+
+  const dateForm = evaluate(async ({ app, closeModals, openForm, type }) => {
+    const form = await openForm("shelftype:new-daily");
+    const today = form.input("date").value;
+    type(form.input("date"), "2026-12-08");
+    await form.save();
+    await closeModals();
+    return {
+      labels: form.labels,
+      today,
+      expectedToday: window.moment().format("YYYY-MM-DD"),
+      active: app.workspace.getActiveFile()?.path,
+    };
+  });
+  expect
+    .soft(
+      [dateForm.labels, dateForm.today],
+      "daily: the form asks for a date, defaulting to today",
+    )
+    .toEqual([["Date *"], dateForm.expectedToday]);
+  expect
+    .soft(dateForm.active, "daily: the new note is opened")
+    .toEqual(`${DAILY}/2026-12-08.md`);
+  await waitFor(() => !read(`${DAILY}/2026-12-08.md`).includes("<%"));
+  expect
+    .soft(
+      frontmatter(`${DAILY}/2026-12-08.md`),
+      "daily: path, frontmatter, tags and period links",
+    )
+    .toEqual({
+      date: "2026-12-08",
+      tags: ["daily"],
+      previous: "[[2026-12-03]]",
+      week: `[[${evaluate(() => {
+        return window.moment("2026-12-08").format("gggg-[W]ww");
+      })}]]`,
+    });
+});
+
+it("fills empty person notes and preserves existing content", async () => {
+  reserve(`${PEOPLE}/Untitled.md`, `${INTERACTIONS}/keep.md`);
+  evaluate(async ({ app }, PEOPLE) => {
+    await app.vault.create(`${PEOPLE}/Untitled.md`, "");
+  }, PEOPLE);
+  await waitFor(() => read(`${PEOPLE}/Untitled.md`).includes("person"));
+  expect
+    .soft(
+      frontmatter(`${PEOPLE}/Untitled.md`),
+      "person: an empty note in objects/people gets the person tags",
+    )
+    .toEqual({ tags: ["inbox", "person"] });
+
+  evaluate(async ({ app }, INTERACTIONS) => {
+    await app.vault.create(`${INTERACTIONS}/keep.md`, "already has content");
+  }, INTERACTIONS);
+  await sleep(1500);
+  expect
+    .soft(
+      read(`${INTERACTIONS}/keep.md`),
+      "a new note that already has content is left alone",
+    )
+    .toEqual("already has content");
+});
