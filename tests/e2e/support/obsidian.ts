@@ -80,17 +80,18 @@ export const body = (path: string) =>
   read(path).replace(/^---\n[\s\S]*?\n---\n?/, "");
 export const sleep = (ms: number) =>
   new Promise(resolve => setTimeout(resolve, ms));
-export const waitFor = async (fn: () => unknown, ms = 8000) => {
+export const waitFor = async <T>(label: string, fn: () => T, ms = 8000) => {
   const end = Date.now() + ms;
+  let lastError: unknown;
   for (;;) {
     try {
       const value = fn();
       if (value) return value;
-    } catch {
-      // not there yet
+    } catch (error) {
+      lastError = error;
     }
     if (Date.now() > end)
-      throw new Error("Timed out waiting for " + String(fn));
+      throw new Error(`Timed out waiting for ${label}`, { cause: lastError });
     await sleep(150);
   }
 };

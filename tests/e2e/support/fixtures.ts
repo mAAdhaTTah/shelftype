@@ -1,3 +1,4 @@
+import type { TFile } from "obsidian";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect } from "vitest";
@@ -56,50 +57,78 @@ beforeEach(() => {
   };
 });
 
-function seed(path: string, fields: Record<string, unknown>, body = "") {
-  reserve(path);
-  const content = `---\n${stringify(fields)}---\n${body}`;
-  evaluate(
-    async ({ app, until }, path, content) => {
-      const file = await app.vault.create(path, content);
-      await until(() => app.metadataCache.getFileCache(file)?.frontmatter);
-    },
-    path,
-    content,
+type Fixture = [path: string, fields: Record<string, unknown>, body?: string];
+
+function seed(...fixtures: Fixture[]) {
+  reserve(...fixtures.map(([path]) => path));
+  const contents = fixtures.map(
+    ([path, fields, body = ""]): [string, string] => [
+      path,
+      `---\n${stringify(fields)}---\n${body}`,
+    ],
   );
+  evaluate(async ({ app, until }, contents) => {
+    const files: TFile[] = [];
+    for (const [path, content] of contents)
+      files.push(await app.vault.create(path, content));
+    await until(() =>
+      files.every(file => app.metadataCache.getFileCache(file)?.frontmatter),
+    );
+  }, contents);
 }
-export function seedDaily(day: number) {
-  seed(daily(day), { date: `2026-12-0${day}`, tags: ["daily"] });
-}
-export function seedPerson() {
-  seed(formPerson, {
+
+const person: Fixture = [
+  formPerson,
+  {
     tags: ["inbox", "person"],
     first_name: "Form",
     last_name: "Person",
-  });
-}
-export function seedInteractions() {
-  seedPerson();
-  seed(`${PEOPLE}/Cli Person.md`, {
+  },
+];
+const cliPerson: Fixture = [
+  `${PEOPLE}/Cli Person.md`,
+  {
     tags: ["inbox", "person"],
     first_name: "Cli",
     last_name: "Person",
-  });
-  seed(
-    cliInteraction,
-    {
-      tags: ["inbox", "interaction"],
-      title: "1:1 Cli Person",
-      date: "2026-12-03",
-      summary: "Talked about types",
-      participants: ["[[Cli Person]]", "[[Ada Lovelace]]"],
-    },
-    "# Notes",
-  );
-  seed(formMeeting, {
+  },
+];
+const primaryInteraction: Fixture = [
+  cliInteraction,
+  {
+    tags: ["inbox", "interaction"],
+    title: "1:1 Cli Person",
+    date: "2026-12-03",
+    summary: "Talked about types",
+    participants: ["[[Cli Person]]", "[[Ada Lovelace]]"],
+  },
+  "# Notes",
+];
+const relatedInteraction: Fixture = [
+  formMeeting,
+  {
     tags: ["inbox", "interaction"],
     title: "Form meeting",
     date: "2026-12-04",
     participants: ["[[Ada Lovelace]]", "[[Form Person]]"],
-  });
+  },
+];
+
+export function seedDaily(day: number) {
+  seed([daily(day), { date: `2026-12-0${day}`, tags: ["daily"] }]);
+}
+export function seedPerson(fields: Record<string, unknown> = {}) {
+  seed([person[0], { ...person[1], ...fields }]);
+}
+export function seedCliPerson() {
+  seed(cliPerson);
+}
+export function seedPrimaryInteraction() {
+  seed(primaryInteraction);
+}
+export function seedRelatedInteraction() {
+  seed(relatedInteraction);
+}
+export function seedInteractions() {
+  seed(person, cliPerson, primaryInteraction, relatedInteraction);
 }

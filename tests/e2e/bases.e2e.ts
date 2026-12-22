@@ -1,10 +1,9 @@
 import type { TFile } from "obsidian";
 import type { FieldDef, LinkQuery } from "../../src/core/schema";
-import { it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import { evaluate } from "./support/obsidian";
 
-it("Bases link suggestions", async () => {
-  const savedBase = `filters: '!file.inFolder("_meta")'
+const savedBase = `filters: '!file.inFolder("_meta")'
 views:
   - type: table
     name: Circles
@@ -15,8 +14,9 @@ views:
     filters: file.hasTag("circle")
     limit: 1
 `;
-  const suggestions = evaluate(
-    async ({ app, until, find, type }, savedBase) => {
+function runScenario(scenario: "selection" | "dropdown" | "diagnostics") {
+  return evaluate(
+    async ({ app, until, find, type }, savedBase, scenario) => {
       const plugin = app.plugins.plugins.shelftype;
       const leaf = app.workspace.getMostRecentLeaf() as {
         containerEl: HTMLElement;
@@ -42,6 +42,40 @@ views:
         plugin.registry.get("person")!.fields.find(f => f.name === name)!.of!;
       const files: TFile[] = [];
       try {
+        if (scenario === "diagnostics") {
+          const broken = await app.vault.create(
+            "Broken.base",
+            "formulas: {r2: 'bad('}\n" + savedBase,
+          );
+          files.push(broken);
+          const diagnostic = async (query: LinkQuery) => {
+            try {
+              await paths({ query });
+            } catch (error) {
+              return error instanceof Error ? error.message : String(error);
+            }
+            return null;
+          };
+          const formulas = { r2: "bad(" };
+          const sort = [{ property: "formula.r2", direction: "ASC" as const }];
+          return {
+            diagnostics: {
+              invalid: await diagnostic({ filters: "bad(" }),
+              formula: await diagnostic({
+                formulas,
+                filters: "formula.r2 > 2",
+              }),
+              negated: await diagnostic({
+                formulas,
+                filters: { not: ["formula.r2 > 2"] },
+              }),
+              sorted: await diagnostic({ formulas, sort }),
+              missing: await diagnostic({ sort }),
+              saved: await diagnostic({ base: broken.path, view: "Circles" }),
+            },
+            addedToolbars: toolbars() - before,
+          };
+        }
         for (const [path, tag] of [
           ["Zebra.md", "circle"],
           ["Alpha.md", "circle"],
@@ -63,52 +97,39 @@ views:
           type: "link" as const,
           query: { base: base.path, view: "Circles" },
         };
-        const person = plugin.registry.get("person")!;
-        const modal = plugin.openCreateForm({
-          ...person,
-          form: ["circle"],
-          fields: [
-            { ...named, name: "circle", label: "Circle", required: false },
-          ],
-        });
-        let dropdown;
-        try {
-          const input = find<HTMLInputElement>(modal.contentEl, "input");
-          input.focus();
-          type(input, "a");
-          await until(
-            () =>
-              document.querySelectorAll<HTMLElement>(".suggestion-item")
-                .length === 2,
-          );
-          dropdown = [
-            ...document.querySelectorAll<HTMLElement>(".suggestion-item"),
-          ].map(el => el.textContent);
-        } finally {
-          modal.close();
-        }
-        const broken = await app.vault.create(
-          "Broken.base",
-          "formulas: {r2: 'bad('}\n" + savedBase,
-        );
-        files.push(broken);
-        const rejects = async (query: LinkQuery, message: string) => {
+        if (scenario === "dropdown") {
+          const person = plugin.registry.get("person")!;
+          const modal = plugin.openCreateForm({
+            ...person,
+            form: ["circle"],
+            fields: [
+              { ...named, name: "circle", label: "Circle", required: false },
+            ],
+          });
+          let dropdown;
           try {
-            await paths({ type: "link", query });
-          } catch (error) {
-            return error instanceof Error && error.message.includes(message);
+            const input = find<HTMLInputElement>(modal.contentEl, "input");
+            input.focus();
+            type(input, "a");
+            await until(
+              () =>
+                document.querySelectorAll<HTMLElement>(".suggestion-item")
+                  .length === 2,
+            );
+            dropdown = [
+              ...document.querySelectorAll<HTMLElement>(".suggestion-item"),
+            ].map(el => el.textContent);
+          } finally {
+            modal.close();
           }
-          return false;
-        };
-        const formulas = { r2: "bad(" };
-        const sort = [{ property: "formula.r2", direction: "ASC" as const }];
+          return { dropdown, addedToolbars: toolbars() - before };
+        }
         return {
           unregistered:
             !plugin.registry.get("circle") && !plugin.registry.get("outreach"),
           circles: await paths(item("circles")),
           outreaches: await paths(item("outreaches")),
           named: await paths(named),
-          dropdown,
           unknown: await paths({ ...named, to: "circle" }),
           intersection: await paths({ ...named, to: "person" }),
           first: await paths({ query: { base: base.path, view: "First" } }),
@@ -116,15 +137,6 @@ views:
             { query: { filters: "file.path == this.file.path" } },
             files[0],
           ),
-          invalid: await rejects({ filters: "bad(" }, "parse"),
-          formula: await rejects({ formulas, filters: "formula.r2 > 2" }, "r2"),
-          negated: await rejects(
-            { formulas, filters: { not: ["formula.r2 > 2"] } },
-            "r2",
-          ),
-          sorted: await rejects({ formulas, sort }, "r2"),
-          missing: await rejects({ sort }, "formula.r2"),
-          saved: await rejects({ base: broken.path, view: "Circles" }, "r2"),
           addedToolbars: toolbars() - before,
         };
       } finally {
@@ -132,28 +144,44 @@ views:
       }
     },
     savedBase,
+    scenario,
   );
-  expect
-    .soft(
-      suggestions,
-      "link lists and single links use native filters and ordering",
-    )
-    .toEqual({
+}
+describe("Bases link queries", () => {
+  it("reports invalid filters, formulas and sort fields without leaking a toolbar", () => {
+    const result = runScenario("diagnostics");
+    expect(result.addedToolbars).toBe(0);
+    const diagnostics = result.diagnostics!;
+    expect.soft(diagnostics.invalid, "invalid filter").toContain("parse");
+    expect
+      .soft(diagnostics.formula, "invalid referenced formula")
+      .toContain("r2");
+    expect
+      .soft(diagnostics.negated, "invalid formula in a negated filter")
+      .toContain("r2");
+    expect.soft(diagnostics.sorted, "invalid sort formula").toContain("r2");
+    expect
+      .soft(diagnostics.missing, "missing sort formula")
+      .toContain("formula.r2");
+    expect.soft(diagnostics.saved, "invalid saved formula").toContain("r2");
+  });
+  it("uses native filtering, sorting, limits and current-note context", () => {
+    expect(runScenario("selection")).toEqual({
       unregistered: true,
       circles: ["Alpha.md", "Zebra.md"],
       outreaches: ["Campaign.md"],
       named: ["Zebra.md", "Alpha.md"],
-      dropdown: ["Zebra", "Alpha"],
       unknown: [],
       intersection: [],
       first: ["Alpha.md"],
       current: ["Zebra.md"],
-      invalid: true,
-      formula: true,
-      negated: true,
-      sorted: true,
-      missing: true,
-      saved: true,
       addedToolbars: 0,
     });
+  });
+  it("shows matching suggestions in the native query order", () => {
+    expect(runScenario("dropdown")).toEqual({
+      dropdown: ["Zebra", "Alpha"],
+      addedToolbars: 0,
+    });
+  });
 });
