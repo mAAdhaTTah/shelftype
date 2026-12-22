@@ -17,7 +17,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version-file: .node-version
           cache: npm
       - name: Install node_modules
         run: npm ci
@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version-file: .node-version
           cache: npm
       - run: npm ci
       - name: Install virtual display and Electron dependencies
