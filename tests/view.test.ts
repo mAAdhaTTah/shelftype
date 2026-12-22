@@ -19,6 +19,7 @@ const ada: ObjectView = {
   actions: [
     { id: "remove-from-inbox", label: "Remove from inbox", applies: false },
   ],
+  problems: [],
 };
 
 describe("valueText", () => {
@@ -54,12 +55,25 @@ describe("objectText", () => {
     );
   });
 
+  it("lists problems with links after the actions", () => {
+    const text = objectText({
+      ...ada,
+      problems: [{ field: "company", problem: "Bad.", fix: "Fix it." }],
+    });
+    expect(text.split("\n").slice(-3)).toEqual([
+      "",
+      "Problems with links:",
+      "  company\tBad. Fix it.",
+    ]);
+  });
+
   it("says how to type a note that has no type", () => {
     const text = objectText({
       path: "Loose.md",
       types: [],
       fields: [],
       actions: [],
+      problems: [],
     });
     expect(text).toMatch(/^Loose\.md\nTypes: \(none\)\nThe note's tags/);
     expect(text).toContain("shelftype:apply:<type>");
@@ -79,6 +93,7 @@ describe("objectJson", () => {
       actions: [
         { id: "remove-from-inbox", label: "Remove from inbox", applies: false },
       ],
+      problems: [],
     });
   });
 });

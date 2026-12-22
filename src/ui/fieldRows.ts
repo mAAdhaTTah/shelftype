@@ -2,6 +2,7 @@
  * The one form Shelftype has: a labelled row per field. The creation dialog
  * and the fields panel on a note are both made of these rows.
  */
+import type { LinkProblem } from "../core/links";
 import type { FieldDef } from "../core/schema";
 import {
   createFieldEditor,
@@ -13,6 +14,8 @@ export interface FieldRow {
   field: FieldDef;
   el: HTMLElement;
   editor: FieldEditor;
+  /** Where problems with the field's value are listed, under the editor. */
+  problems: HTMLElement;
 }
 
 const STACKED = new Set(["list", "object", "textarea"]);
@@ -40,8 +43,59 @@ export function buildFieldRows(
     const editor = createFieldEditor(host, field, final =>
       changed(field, final),
     );
-    el.createDiv({ cls: "shelftype-field-control" }).appendChild(editor.el);
-    rows.set(field.name, { field, el, editor });
+    const control = el.createDiv({ cls: "shelftype-field-control" });
+    control.appendChild(editor.el);
+    const problems = control.createDiv({
+      cls: "shelftype-field-problems",
+      attr: { role: "status" },
+    });
+    rows.set(field.name, { field, el, editor, problems });
   }
   return rows;
+}
+
+/** A button shown with a problem, as Update is with a stale period link. */
+export interface ProblemButton {
+  text: string;
+  run(): void;
+}
+
+/**
+ * List the problems with a row's value under its editor, each with its
+ * fix, or nothing when there are none. A problem may have a button that
+ * fixes it, shown in place of the fix.
+ */
+export function showRowProblems(
+  row: FieldRow,
+  problems: LinkProblem[],
+  button?: (problem: LinkProblem) => ProblemButton | undefined,
+): void {
+  const key = JSON.stringify(problems);
+  if (row.problems.dataset.key === key) return;
+  row.problems.dataset.key = key;
+  row.problems.empty();
+  row.el.toggleClass("shelftype-has-problem", problems.length > 0);
+  for (const problem of problems) {
+    const line = row.problems.createDiv({
+      cls: "shelftype-field-problem",
+      attr: { "data-kind": problem.kind },
+    });
+    line.createSpan({ cls: "shelftype-problem-text", text: problem.problem });
+    line.appendText(" ");
+    // A button is the fix, in place of the words.
+    const action = button?.(problem);
+    if (!action) {
+      line.createSpan({ cls: "shelftype-problem-fix", text: problem.fix });
+      continue;
+    }
+    const el = line.createEl("button", {
+      cls: "shelftype-field-problem-button",
+      text: action.text,
+      attr: { type: "button" },
+    });
+    el.addEventListener("click", () => {
+      el.disabled = true;
+      action.run();
+    });
+  }
 }

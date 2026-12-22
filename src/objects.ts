@@ -11,6 +11,13 @@ import {
 } from "obsidian";
 import { combineTypes, typeRemoval } from "./core/compose";
 import {
+  linkProblems,
+  relationProblems,
+  type LinkLookup,
+  type LinkProblem,
+  type RelationProblem,
+} from "./core/links";
+import {
   findNeighbours,
   PERIODS,
   RELATION_PERIOD,
@@ -201,6 +208,77 @@ export class ObjectService {
     return this.app.vault
       .getMarkdownFiles()
       .filter(f => !this.registry.owns(f) && this.tagsOf(f).includes(type.tag));
+  }
+
+  /**
+   * How links in a note at `sourcePath` resolve, for checking them. Links
+   * resolve as Obsidian resolves them; a creation dialog has no note yet,
+   * so its links resolve from the vault root.
+   */
+  linkLookup(sourcePath = ""): LinkLookup {
+    return {
+      resolve: target => {
+        const file = this.app.metadataCache.getFirstLinkpathDest(
+          target,
+          sourcePath,
+        );
+        return file ? { tags: this.tagsOf(file) } : undefined;
+      },
+      type: name => this.registry.get(name),
+    };
+  }
+
+  /** The problems with the links in some of a note's values. */
+  linkProblems(
+    fields: FieldDef[],
+    values: Values,
+    sourcePath = "",
+  ): LinkProblem[] {
+    const lookup = this.linkLookup(sourcePath);
+    return fields.flatMap(f => linkProblems(f, values[f.name], lookup));
+  }
+
+  /**
+   * What Shelftype would set a note's computed links (`relation`) to now,
+   * by field name. A note whose name is not a period of its type has none.
+   */
+  expectedRelations(file: TFile): Values {
+    const out: Values = {};
+    for (const type of this.typesOf(file)) {
+      if (!type.periodic) continue;
+      const date = this.periodFromName(type, file);
+      if (!date) continue;
+      const { values } = this.relations(type, file.path, date);
+      for (const field of type.fields) {
+        if (field.relation && !(field.name in out)) {
+          out[field.name] = values[field.name];
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The computed links of a note that are not what Shelftype would set. */
+  relationProblems(file: TFile, frontmatter: Values): RelationProblem[] {
+    const fields = mergeFields(this.typesOf(file));
+    if (!fields.some(f => f.relation)) return [];
+    return relationProblems(fields, frontmatter, this.expectedRelations(file));
+  }
+
+  /** Every problem with a note's links, from frontmatter as given. */
+  noteLinkProblems(file: TFile, frontmatter: Values): LinkProblem[] {
+    return [
+      ...this.linkProblems(this.fieldsOf(file), frontmatter, file.path),
+      ...this.relationProblems(file, frontmatter),
+    ];
+  }
+
+  /** The first day of the period a periodic note's name gives. */
+  private periodFromName(type: TypeDef, file: TFile): Moment | undefined {
+    if (!type.periodic) return undefined;
+    const format = this.formatOf({ ...type, periodic: type.periodic });
+    const date = moment(this.periodicName(type, file), format, true);
+    return date.isValid() ? date : undefined;
   }
 
   /** The type that claims new notes in a folder, if any. */

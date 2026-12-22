@@ -167,6 +167,8 @@ export default class ShelftypePlugin extends Plugin {
           ? this.objects.notesOf(target)
           : this.app.vault.getMarkdownFiles();
       },
+      checkLinks: (field, value) =>
+        this.objects.linkProblems([field], { [field.name]: value }),
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
     // Notes shown inside something else: hover previews, embeds, canvas.
@@ -331,6 +333,8 @@ export default class ShelftypePlugin extends Plugin {
       this.registerEvent(this.app.workspace.on("file-open", refresh));
       this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
       this.registerEvent(this.app.metadataCache.on("changed", refresh));
+      // A link to a note that is deleted no longer resolves.
+      this.registerEvent(this.app.metadataCache.on("deleted", refresh));
       this.registerEvent(this.app.vault.on("rename", refresh));
       this.registerEvent(this.registry.on("change", refresh));
       refresh();

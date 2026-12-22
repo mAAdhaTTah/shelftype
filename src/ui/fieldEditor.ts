@@ -10,6 +10,7 @@ import {
   setIcon,
   TFile,
 } from "obsidian";
+import type { LinkProblem } from "../core/links";
 import type { FieldDef } from "../core/schema";
 import { valueToText } from "../core/template";
 import { isEmpty, linkTarget, toLink } from "../core/values";
@@ -22,6 +23,8 @@ export interface EditorHost {
   sourcePath?: string;
   /** Open a clicked link in a new tab, so a dialog in front is not lost. */
   openInNewTab?: boolean;
+  /** The problems with the links in a field's value. */
+  checkLinks?(field: FieldDef, value: unknown): LinkProblem[];
 }
 
 /** The id the editor's links use for Page preview's hover setting. */
@@ -175,7 +178,8 @@ function listEditor(
 /**
  * Links are found in a search box and added with a button. Each added link
  * shows as a clickable pill with an X that removes it. A single link field
- * holds one pill, and hides the search box while it is filled.
+ * holds one pill, and hides the search box while it is filled. A link
+ * Shelftype computes (`relation`) is only shown, to follow.
  */
 function linkEditor(
   host: EditorHost,
@@ -184,10 +188,12 @@ function linkEditor(
   multiple: boolean,
   onChange: OnChange,
 ): FieldEditor {
+  const readOnly = item.relation !== undefined;
   const { app } = host;
   // Read when used: the note being edited can be renamed under the editor.
   const source = () => host.sourcePath ?? "";
   const el = createDiv({ cls: "shelftype-links" });
+  el.toggleClass("shelftype-links-readonly", readOnly);
   const pillsEl = el.createDiv({ cls: "shelftype-link-pills" });
   const addRow = el.createDiv({ cls: "shelftype-link-add-row" });
   const input = addRow.createEl("input", {
@@ -206,7 +212,10 @@ function linkEditor(
 
   const syncControls = () => {
     addButton.disabled = input.value.trim() === "";
-    addRow.toggleClass("shelftype-hidden", !multiple && links.length > 0);
+    addRow.toggleClass(
+      "shelftype-hidden",
+      readOnly || (!multiple && links.length > 0),
+    );
   };
 
   const render = () => {
@@ -243,6 +252,7 @@ function linkEditor(
           sourcePath: source(),
         });
       });
+      if (readOnly) continue;
       const remove = pill.createEl("button", {
         cls: "clickable-icon shelftype-link-remove",
         attr: { "aria-label": `Remove ${target}`, type: "button" },
