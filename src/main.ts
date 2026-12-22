@@ -26,6 +26,9 @@ import {
   ObjectService,
   type ApplyTypeOptions,
   type ApplyTypeResult,
+  type RefileOptions,
+  type RefileResult,
+  type RenameLocation,
 } from "./objects";
 import { TypeRegistry } from "./registry";
 import {
@@ -79,13 +82,30 @@ export interface ShelftypeApi {
   ): Promise<ApplyTypeResult>;
   /**
    * Set fields of a note that has the type, and change nothing else. An
-   * empty value (null, "" or []) removes the field. Resolves to the path.
+   * empty value (null, "" or []) removes the field. Resolves to the path,
+   * which changes when the note is renamed from its fields: see
+   * `SetFieldsOptions`.
    */
   setFields(
     file: TFile | string,
     type: string,
     values: Record<string, unknown>,
+    options?: SetFieldsOptions,
   ): Promise<{ path: string }>;
+  /**
+   * Rename a note by its primary type's filename pattern, from the fields
+   * it has now. Rejects, changing nothing, when another note has the name.
+   */
+  refile(file: TFile | string, options?: RefileOptions): Promise<RefileResult>;
+}
+
+export interface SetFieldsOptions {
+  /**
+   * Rename the note from its new fields: "rename" in place, "move" into its
+   * type's folder, "keep" not at all. Default: "rename" when the note's
+   * primary type has `rename: auto`, otherwise "keep".
+   */
+  location?: RenameLocation | "keep";
 }
 
 /**
@@ -106,7 +126,9 @@ export default class ShelftypePlugin extends Plugin {
   private typeCommands = new Set<string>();
   readonly api: ShelftypeApi = {
     applyType: (file, type, options) => this.applyType(file, type, options),
-    setFields: (file, type, values) => this.setFields(file, type, values),
+    setFields: (file, type, values, options) =>
+      this.setFields(file, type, values, options),
+    refile: (file, options) => this.objects.refile(this.noteAt(file), options),
   };
 
   async onload(): Promise<void> {
@@ -243,6 +265,20 @@ export default class ShelftypePlugin extends Plugin {
       callback: () => showProblems(this.app, this.registry),
     });
     this.addCommand({
+      id: "rename-from-fields",
+      name: "Rename this note from its fields",
+      checkCallback: checking => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || !this.objects.renameTarget(file)) return false;
+        if (!checking) {
+          this.objects.refile(file).catch((error: Error) => {
+            new Notice(error.message, 10000);
+          });
+        }
+        return true;
+      },
+    });
+    this.addCommand({
       id: "reload-types",
       name: "Reload type definitions",
       callback: async () => {
@@ -285,6 +321,7 @@ export default class ShelftypePlugin extends Plugin {
       this.registerEvent(this.app.workspace.on("file-open", refresh));
       this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
       this.registerEvent(this.app.metadataCache.on("changed", refresh));
+      this.registerEvent(this.app.vault.on("rename", refresh));
       this.registerEvent(this.registry.on("change", refresh));
       refresh();
     });
@@ -433,10 +470,11 @@ export default class ShelftypePlugin extends Plugin {
     target: TFile | string,
     typeName: string,
     values: Record<string, unknown>,
+    options: SetFieldsOptions = {},
   ): Promise<{ path: string }> {
     const type = this.typeNamed(typeName);
     const file = this.noteAt(target);
-    await this.objects.setValues(type, file, values);
+    await this.objects.setValues(type, file, values, options.location);
     return { path: file.path };
   }
 

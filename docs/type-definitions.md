@@ -64,6 +64,7 @@ Changes to any of these files take effect when the file is saved.
 | `tags`        | Extra tags given to new notes, such as `inbox`.                                         |
 | `folder`      | Where new notes go, and where empty notes get this type applied.                        |
 | `filename`    | Pattern for a new note's name, such as `"{{first_name}} {{last_name}}"`.                |
+| `rename`      | `ask`, `auto` or `never`: what an edit to the fields in `filename` does. See Renaming.  |
 | `periodic`    | `daily`, `weekly`, `monthly`, `quarterly` or `yearly`. See Periodic types.              |
 | `fields`      | The frontmatter fields, in the order they are written.                                  |
 | `form`        | Names of the fields the creation form asks for, in order. Defaults to all input fields. |
@@ -271,10 +272,17 @@ above as flags of the same names.
 ## Changing the fields of a typed note
 
 `setFields` changes some fields of a note that already has the type, and
-nothing else: no defaults, tags, body or move. A value that is empty (`null`,
+nothing else: no defaults, tags or body. A value that is empty (`null`,
 `""` or `[]`) removes the field. A note without the type's tag, a name that
 is not one of the type's fields, or clearing a required field is an error,
 and every value is checked before anything is written.
+
+The note keeps its name unless its primary type has `rename: auto` or the
+call asks for a new one. A fourth argument, `{ location }`, decides:
+`"rename"` names the note from its new fields where it is, `"move"` also puts
+it in its type's folder, and `"keep"` leaves it. The new name is checked
+with the values, so a name another note has changes nothing. See Renaming a
+note from its fields.
 
 ```js
 await app.plugins.plugins.shelftype.api.setFields(
@@ -286,7 +294,46 @@ await app.plugins.plugins.shelftype.api.setFields(
 
 On the CLI it is `obsidian shelftype:set:<type> path=<note> values.<name>=…`.
 An empty flag, such as `values.linkedin=`, clears the field. For a field that
-comes from a mixin, use the mixin's command: `shelftype:set:web`.
+comes from a mixin, use the mixin's command: `shelftype:set:web`. It takes
+`location=rename`, `move` or `keep` as well.
+
+## Renaming a note from its fields
+
+A note is named from its fields when it is created. Change those fields
+later, such as a person's last name or an interaction's title, and the name
+it has no longer matches. The type's `rename` key says what happens then:
+
+| `rename` | What an edit does                                                                                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ask`    | The default. The fields panel shows the name the fields give the note, with a **Rename** button.                                                                                     |
+| `auto`   | The note is renamed when the edit is finished: when you leave the field, or at once for a dropdown or checkbox. `setFields`, `shelftype:set:<type>` and `set` actions rename it too. |
+| `never`  | Nothing. The note keeps its name until you rename it.                                                                                                                                |
+
+Whatever `rename` says, the **Rename this note from its fields** command,
+`obsidian shelftype:refile path=<note>` and the API rename a note when asked:
+
+```js
+const { from, path, changed } = await app.plugins.plugins.shelftype.api.refile(
+  "objects/people/Ada Lovelace.md", // a TFile or a vault path
+  { location: "rename" }, // or "move", into the type's folder
+);
+```
+
+The note keeps its folder unless `location` is `"move"`. `dry-run` on the CLI
+(`dryRun: true` in the API) reports the new path without renaming. Obsidian
+updates links to the note as its "Automatically update internal links"
+setting says.
+
+The note's primary type names it, from the values in its frontmatter now:
+
+- Another note with the new name is an error, and nothing changes. The
+  panel says so instead of offering the button.
+- A periodic type's notes are named by Periodic Notes, and a mixin has no
+  filename, so neither is renamed.
+- A filename with `{{time}}`, or with `{{date}}` and no `date` field, holds
+  the moment the note was made, which its fields cannot give back. Such a
+  note is not renamed, and `shelftype:check` warns about a `rename` key on
+  its type.
 
 ## The fields panel
 
@@ -377,8 +424,9 @@ tag order alone decides.
 **What can have only one answer.** A note has one path and one body, and
 both belong to the type it was created as, which is its primary type:
 
-- _Path._ Creation uses the primary type's `folder` and `filename`. Adding a
-  type later never moves or renames the note.
+- _Path._ Creation uses the primary type's `folder` and `filename`, and so
+  does renaming a note from its fields. Adding a type later never moves or
+  renames the note.
 - _Body template._ `template.md` is used once, at creation, from the type
   being created.
   Adding a type later never touches the body.

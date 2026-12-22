@@ -15,6 +15,8 @@
  * `TypeDef` and a list of problems, and knows nothing of Obsidian.
  */
 
+import { momentPlaceholders } from "./template";
+
 export const FIELD_TYPES = [
   "text",
   "textarea",
@@ -108,6 +110,15 @@ export interface ActionDef {
   style: "primary" | "default";
 }
 
+/**
+ * What happens when an edit changes the fields a note's name is made from.
+ * `ask`: the fields panel offers to rename the note. `auto`: it is renamed
+ * as the edit is made. `never`: neither, though the rename command still
+ * works.
+ */
+export const RENAME_MODES = ["ask", "auto", "never"] as const;
+export type RenameMode = (typeof RENAME_MODES)[number];
+
 export interface TypeDef {
   /** Identifier, used in command IDs and on the CLI. */
   name: string;
@@ -129,6 +140,8 @@ export interface TypeDef {
   filename: string;
   /** Set on types whose notes are named by Periodic Notes. */
   periodic?: Periodicity;
+  /** What happens when a field the filename uses changes: see `RenameMode`. */
+  rename: RenameMode;
   fields: FieldDef[];
   /** Names of the fields the creation form asks for. */
   form: string[];
@@ -223,6 +236,7 @@ const TYPE_KEYS = [
   "folder",
   "filename",
   "periodic",
+  "rename",
   "fields",
   "form",
   "actions",
@@ -909,6 +923,7 @@ export function parseTypeDefinition(
     tags: stringList(raw.tags).map(t => t.replace(/^#/, "")),
     folder: (str(raw.folder) ?? "").replace(/^\/+|\/+$/g, ""),
     filename: str(raw.filename) ?? "",
+    rename: "ask",
     fields: parseFields(raw.fields, ctx),
     form: [],
     actions: parseActions(raw.actions, ctx),
@@ -947,6 +962,19 @@ export function parseTypeDefinition(
       );
     }
   }
+  const rename = str(raw.rename);
+  if (rename !== undefined) {
+    if (RENAME_MODES.includes(rename as RenameMode)) {
+      type.rename = rename as RenameMode;
+    } else {
+      report(
+        ctx,
+        `"${rename}" is not a way to rename notes, so "ask" is used.`,
+        oneOf(rename, RENAME_MODES),
+        "rename",
+      );
+    }
+  }
   const fieldsSpan = lines.key(ctx.span, "fields", true);
   const fieldCtx = (fieldName: string): Ctx => ({
     ...ctx,
@@ -982,6 +1010,27 @@ export function parseTypeDefinition(
       `${nearest(placeholder, fieldNames) ? `Did you mean {{${nearest(placeholder, fieldNames)}}}? ` : ""}A filename can use the type's fields (${list(fieldNames) || "none are defined"}) and {{date}}, {{time}} and {{type}}.`,
       "filename",
     );
+  }
+
+  if (rename !== undefined && type.rename !== "never") {
+    const moments = momentPlaceholders(type.filename, fieldNames);
+    const why = type.periodic
+      ? "Periodic Notes names the notes of a periodic type"
+      : !isCreatable(type)
+        ? "a mixin has no filename: a note is named by its primary type"
+        : moments.length > 0
+          ? `the filename uses ${moments.map(m => `{{${m}}}`).join(" and ")}, the moment a note was made, so its name cannot be worked out again from its fields`
+          : undefined;
+    if (why) {
+      report(
+        ctx,
+        `"rename: ${type.rename}" has no effect: ${why}.`,
+        type.periodic || !isCreatable(type)
+          ? 'Remove "rename".'
+          : `Remove "rename", or name notes by fields only: add a date field for {{date}} to read.`,
+        "rename",
+      );
+    }
   }
 
   const editable = inputFields(type).map(f => f.name);

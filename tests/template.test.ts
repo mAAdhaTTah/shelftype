@@ -4,6 +4,7 @@ import {
   fillFilename,
   fillPlaceholders,
   hasTemplaterTag,
+  momentPlaceholders,
   type TemplateContext,
 } from "../src/core/template";
 
@@ -50,5 +51,21 @@ describe("fillFilename", () => {
     expect(
       fillFilename("{{who}}", { ...ctx, values: { who: "[[Ada Lovelace]]" } }),
     ).toBe("Ada Lovelace");
+  });
+});
+
+describe("momentPlaceholders", () => {
+  it("finds {{time}} and a {{date}} that no field backs", () => {
+    expect(momentPlaceholders("{{date}} {{time:HHmm}} {{title}}", [])).toEqual([
+      "date",
+      "time",
+    ]);
+  });
+
+  it("leaves out placeholders a field fills", () => {
+    expect(momentPlaceholders("{{date}} {{title}}", ["date", "title"])).toEqual(
+      [],
+    );
+    expect(momentPlaceholders("{{first_name}} {{type}}", [])).toEqual([]);
   });
 });

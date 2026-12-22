@@ -28,8 +28,11 @@ import { buildFieldRows, type FieldRow } from "./fieldRows";
 
 interface Mounted {
   key: string;
-  path: string;
+  /** The note. Its path changes in place when it is renamed. */
+  file: TFile;
   el: HTMLElement;
+  /** Offers to rename the note when its fields name it differently. */
+  rename: HTMLElement;
   rows: Map<string, FieldRow>;
   buttons: Map<string, HTMLButtonElement>;
   /** Writes waiting for the user to stop typing, by field name. */
@@ -80,7 +83,7 @@ export class FieldsPanel extends Component {
     const first =
       rows.find(r => !r.el.hasClass("shelftype-field-empty")) ?? rows[0];
     if (!mounted || !first) return false;
-    this.setCollapsed(mounted.path, false);
+    this.setCollapsed(mounted.file.path, false);
     if (first.el.hasClass("shelftype-field-empty")) {
       mounted.el.addClass("shelftype-show-empty");
     }
@@ -95,7 +98,7 @@ export class FieldsPanel extends Component {
       this.collapsed.set(path, collapsed);
     }
     for (const mounted of this.mounted.values()) {
-      if (mounted.path === path) this.showFold(mounted.el, path);
+      if (mounted.file.path === path) this.showFold(mounted.el, path);
     }
   }
 
@@ -154,18 +157,19 @@ export class FieldsPanel extends Component {
       return;
     }
     const title = types.map(t => t.label).join(" · ");
-    const key = JSON.stringify([
-      file.path,
-      view.getMode(),
-      title,
-      fields,
-      actions,
-    ]);
+    // Not the path: a renamed note keeps its panel, and what is being typed.
+    const key = JSON.stringify([view.getMode(), title, fields, actions]);
     let mounted = this.mounted.get(view);
-    if (mounted?.key !== key || mounted.el.parentElement !== parent) {
+    if (
+      mounted?.key !== key ||
+      mounted.file !== file ||
+      mounted.el.parentElement !== parent
+    ) {
       this.unmount(view);
       mounted = this.mount(view, file, parent, key, title, fields, actions);
     }
+    mounted.el.setAttr("data-path", file.path);
+    this.showRename(mounted);
 
     const frontmatter = this.frontmatter(file);
     for (const [name, row] of mounted.rows) {
@@ -220,12 +224,16 @@ export class FieldsPanel extends Component {
     this.showFold(el, file.path);
     const body = el.createDiv({ cls: "shelftype-panel-body" });
     parent.addClass("shelftype-has-panel");
+    const rename = body.createDiv({ cls: "shelftype-rename" });
+    rename.hide();
 
     const saves = new Map<string, ReturnType<typeof debounce>>();
     const host: EditorHost = {
       app: this.host.app,
       linkCandidates: field => this.host.linkCandidates(field, file),
-      sourcePath: file.path,
+      get sourcePath() {
+        return file.path;
+      },
     };
     const rows = buildFieldRows(body, host, fields, (field, final) => {
       let save = saves.get(field.name);
@@ -235,7 +243,7 @@ export class FieldsPanel extends Component {
       }
       if (final) {
         save.cancel();
-        void this.write(view, field);
+        void this.write(view, field).then(() => this.renameIfAuto(file));
       } else {
         save();
       }
@@ -286,9 +294,13 @@ export class FieldsPanel extends Component {
         button.addEventListener("click", () => {
           const current = this.app.vault.getAbstractFileByPath(file.path);
           if (current instanceof TFile) {
-            runAction(this.app, current, action).catch((error: Error) => {
-              new Notice(error.message, 10000);
-            });
+            runAction(this.app, current, action)
+              .then(async () => {
+                if (action.do === "set") await this.renameIfAuto(current);
+              })
+              .catch((error: Error) => {
+                new Notice(error.message, 10000);
+              });
           }
         });
         buttons.set(action.id, button);
@@ -297,8 +309,9 @@ export class FieldsPanel extends Component {
 
     const mounted: Mounted = {
       key,
-      path: file.path,
+      file,
       el,
+      rename,
       rows,
       buttons,
       saves,
@@ -336,11 +349,65 @@ export class FieldsPanel extends Component {
     }
   }
 
+  /**
+   * Show what the note's fields would name it, when that is not its name:
+   * a button to rename it, or why it cannot be.
+   */
+  private showRename(mounted: Mounted): void {
+    const { file, rename } = mounted;
+    const target = this.objects.renameTarget(file);
+    if (!target || target.mode === "never") {
+      rename.hide();
+      return;
+    }
+    const name = target.path.split("/").pop()?.replace(/\.md$/, "") ?? "";
+    const state = JSON.stringify([target.path, target.taken]);
+    if (rename.dataset.state === state && rename.isShown()) return;
+    rename.dataset.state = state;
+    rename.empty();
+    rename.show();
+    rename.createSpan({
+      cls: "shelftype-rename-text",
+      text: target.taken
+        ? `Its fields name this note "${name}", but a note by that name already exists.`
+        : `Its fields name this note "${name}".`,
+    });
+    if (target.taken) return;
+    const button = rename.createEl("button", {
+      cls: "shelftype-rename-button",
+      text: "Rename",
+      attr: { type: "button" },
+    });
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      this.objects
+        .refile(file)
+        .catch((error: Error) => new Notice(error.message, 10000))
+        .finally(() => (button.disabled = false));
+    });
+  }
+
+  /** After a finished edit: rename the note if its type says to. */
+  private async renameIfAuto(file: TFile): Promise<void> {
+    if (this.app.vault.getAbstractFileByPath(file.path) !== file) return;
+    try {
+      await this.objects.renameIfAuto(file);
+    } catch (error) {
+      new Notice((error as Error).message, 10000);
+    }
+  }
+
   private async write(view: MarkdownView, field: FieldDef): Promise<void> {
     const mounted = this.mounted.get(view);
     const row = mounted?.rows.get(field.name);
-    const file = mounted && this.app.vault.getAbstractFileByPath(mounted.path);
-    if (!row || !(file instanceof TFile)) return;
+    const file = mounted?.file;
+    if (
+      !row ||
+      !file ||
+      this.app.vault.getAbstractFileByPath(file.path) !== file
+    ) {
+      return;
+    }
     let value: unknown;
     try {
       const raw = row.editor.getValue();

@@ -31,6 +31,7 @@ describe("CLI discovery", () => {
       "shelftype:new:interaction",
       "shelftype:new:daily",
       "shelftype:set:person",
+      "shelftype:refile",
     ]) {
       const line = help
         .split("\n")

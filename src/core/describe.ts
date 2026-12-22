@@ -118,6 +118,11 @@ export function setObjectFlags(type: TypeDef): Record<string, FlagSpec> {
       description: `The ${type.label.toLowerCase()} note to change, as a vault path`,
       required: true,
     },
+    location: {
+      value: "<rename|move|keep>",
+      description:
+        "Rename the note from its new fields: in place, or into its type's folder. Default: rename if its primary type has rename: auto, otherwise keep",
+    },
     open: { description: "Open the note in Obsidian" },
   };
   // Only the fields given change, so none is required.
@@ -128,7 +133,7 @@ export function setObjectFlags(type: TypeDef): Record<string, FlagSpec> {
 }
 
 export function setObjectDescription(type: TypeDef): string {
-  return `Set fields of an existing ${type.label.toLowerCase()} note and change nothing else. An empty value clears a field. Prints the note's path`;
+  return `Set fields of an existing ${type.label.toLowerCase()} note and change nothing else, unless location asks to rename it. An empty value clears a field. Prints the note's path`;
 }
 
 export function applyObjectDescription(type: TypeDef): string {
@@ -222,7 +227,7 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
     folder,
     ...(type.periodic
       ? { periodic: type.periodic }
-      : { filename: type.filename }),
+      : { filename: type.filename, rename: type.rename }),
     fields: type.fields.filter(f => f.type !== "tags").map(fieldJson),
     form: type.form,
     actions: type.actions.map(a => ({ id: a.id, label: a.label, do: a.do })),
@@ -249,7 +254,7 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push(
     type.periodic
       ? `Filename: the ${type.periodic} period of the note's date`
-      : `Filename: ${type.filename}.md`,
+      : `Filename: ${type.filename}.md (rename: ${type.rename})`,
   );
   lines.push("");
   lines.push("Fields:");

@@ -185,7 +185,8 @@ function linkEditor(
   onChange: OnChange,
 ): FieldEditor {
   const { app } = host;
-  const sourcePath = host.sourcePath ?? "";
+  // Read when used: the note being edited can be renamed under the editor.
+  const source = () => host.sourcePath ?? "";
   const el = createDiv({ cls: "shelftype-links" });
   const pillsEl = el.createDiv({ cls: "shelftype-link-pills" });
   const addRow = el.createDiv({ cls: "shelftype-link-add-row" });
@@ -219,18 +220,18 @@ function linkEditor(
         href: target,
         attr: { "data-href": target },
       });
-      if (!app.metadataCache.getFirstLinkpathDest(target, sourcePath)) {
+      if (!app.metadataCache.getFirstLinkpathDest(target, source())) {
         anchor.addClass("is-unresolved");
       }
       anchor.addEventListener("click", event => {
         event.preventDefault();
         const newLeaf = host.openInNewTab ? "tab" : Keymap.isModEvent(event);
-        void app.workspace.openLinkText(target, sourcePath, newLeaf);
+        void app.workspace.openLinkText(target, source(), newLeaf);
       });
       anchor.addEventListener("auxclick", event => {
         if (event.button !== 1) return;
         event.preventDefault();
-        void app.workspace.openLinkText(target, sourcePath, "tab");
+        void app.workspace.openLinkText(target, source(), "tab");
       });
       anchor.addEventListener("mouseover", event => {
         app.workspace.trigger("hover-link", {
@@ -239,7 +240,7 @@ function linkEditor(
           hoverParent: { hoverPopover: null },
           targetEl: anchor,
           linktext: target,
-          sourcePath,
+          sourcePath: source(),
         });
       });
       const remove = pill.createEl("button", {
