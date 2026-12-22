@@ -255,29 +255,42 @@ describe("Problem list", () => {
   it("opens a problem's file at its line", () => {
     reserve(GIZMO);
     define(GIZMO, BROKEN);
-    const opened = evaluate(async ({ app, until, clearNotices }, path) => {
-      clearNotices();
-      await app.workspace
-        .getLeaf(false)
-        .openFile(app.vault.getFileByPath("objects/people/Ada Lovelace.md")!);
-      app.commands.executeCommandById("shelftype:show-problems");
-      const modal = await until(() =>
-        document.querySelector<HTMLElement>(".shelftype-problem-list"),
-      );
-      const row = [
-        ...modal.querySelectorAll<HTMLElement>(".suggestion-item"),
-      ].find(el => el.innerText.includes(path));
-      row!.click();
-      const view = await until(() => {
-        const leaf = app.workspace.getMostRecentLeaf();
-        const view = leaf?.view as import("obsidian").MarkdownView | undefined;
-        return view?.file?.path === path ? view : null;
-      });
-      return { cursor: view.editor.getCursor().line + 1 };
-    }, DEFINITION);
+    const opened = evaluate(
+      async ({ app, until, sleep, clearNotices, problemBanner }, path) => {
+        clearNotices();
+        await app.workspace
+          .getLeaf(false)
+          .openFile(app.vault.getFileByPath("objects/people/Ada Lovelace.md")!);
+        app.commands.executeCommandById("shelftype:show-problems");
+        const modal = await until(() =>
+          document.querySelector<HTMLElement>(".shelftype-problem-list"),
+        );
+        const row = [
+          ...modal.querySelectorAll<HTMLElement>(".suggestion-item"),
+        ].find(el => el.innerText.includes(path));
+        row!.click();
+        const view = await until(() => {
+          const leaf = app.workspace.getMostRecentLeaf();
+          const view = leaf?.view as
+            import("obsidian").MarkdownView | undefined;
+          return view?.file?.path === path ? view : null;
+        });
+        // Give the banner time to follow the switch to source mode.
+        await sleep(500);
+        return {
+          cursor: view.editor.getCursor().line + 1,
+          source: view.getState().source === true,
+          banner: problemBanner(view)?.inEditor ?? false,
+        };
+      },
+      DEFINITION,
+    );
     expect
-      .soft(opened, "the cursor is on the problem's line")
-      .toEqual({ cursor: 5 });
+      .soft(
+        opened,
+        "the line is shown as written, with the cursor on it, under the banner",
+      )
+      .toEqual({ cursor: 5, source: true, banner: true });
   });
 
   it("says there are no problems when there are none", () => {
@@ -350,22 +363,43 @@ describe("Definition banner", () => {
   it("jumps to a problem's line when a row is clicked", () => {
     reserve(GIZMO);
     define(GIZMO, BROKEN);
-    const cursor = evaluate(
-      async ({ openSource, problemBanner, until }, path) => {
-        const view = await openSource(path);
-        view.editor.setCursor({ line: 0, ch: 0 });
-        const banner = await until(() => problemBanner(view));
-        banner.el
-          .querySelector<HTMLElement>(
-            '.shelftype-problem-banner-row[data-line="5"]',
-          )!
-          .click();
-        await until(() => view.editor.getCursor().line === 4);
-        return view.editor.getCursor().line + 1;
+    const results = evaluate(
+      async ({ openSource, openNote, problemBanner, until, sleep }, path) => {
+        const click = async (view: Awaited<ReturnType<typeof openSource>>) => {
+          const banner = await until(() => problemBanner(view));
+          banner.el
+            .querySelector<HTMLElement>(
+              '.shelftype-problem-banner-row[data-line="5"]',
+            )!
+            .click();
+          await until(
+            () =>
+              view.getMode() === "source" && view.editor.getCursor().line === 4,
+          );
+          // Give the banner time to follow a switch to source mode.
+          await sleep(500);
+          return {
+            cursor: view.editor.getCursor().line + 1,
+            source: view.getState().source === true,
+            banner: problemBanner(view)?.inEditor ?? false,
+          };
+        };
+        const source = await openSource(path);
+        source.editor.setCursor({ line: 0, ch: 0 });
+        const fromSource = await click(source);
+        const fromReading = await click(await openNote(path, "preview"));
+        return { fromSource, fromReading };
       },
       DEFINITION,
     );
-    expect.soft(cursor).toBe(5);
+    const expected = { cursor: 5, source: true, banner: true };
+    expect.soft(results.fromSource, "in source mode").toEqual(expected);
+    expect
+      .soft(
+        results.fromReading,
+        "from reading view, the line is shown as written, under the banner",
+      )
+      .toEqual(expected);
   });
 
   it("goes away when the problems are fixed", () => {
