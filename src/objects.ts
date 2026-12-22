@@ -94,8 +94,8 @@ const momentFactory = moment as unknown as MomentFactory;
 
 /** Everything Shelftype does to notes: resolve their types, create, apply. */
 export class ObjectService {
-  /** Paths being written by `create`, which apply-on-create must skip. */
-  private creating = new Set<string>();
+  /** Paths apply-on-create leaves alone, with how many claims hold each. */
+  private creating = new Map<string, number>();
 
   constructor(
     private app: App,
@@ -353,13 +353,12 @@ export class ObjectService {
       options.content,
     );
     await this.ensureFolder(path);
-    this.creating.add(path);
+    const release = this.claim(path);
     let file: TFile;
     try {
       file = await this.app.vault.create(path, content);
     } finally {
-      // Hold the mark past the create event's delayed look at the file.
-      window.setTimeout(() => this.creating.delete(path), 2000);
+      release();
     }
     await this.afterWrite(type, file, content, related);
     return file;
@@ -396,23 +395,48 @@ export class ObjectService {
 
   /**
    * Keep apply-on-create off a note while something else fills it in, such
-   * as a form open on it. Returns the release.
+   * as a form open on it. Returns the release. Claims nest: the path stays
+   * claimed until every claim on it is released, and for 2 s after, past
+   * the create event's delayed look at the file.
    */
   claim(path: string): () => void {
-    this.creating.add(path);
-    return () => window.setTimeout(() => this.creating.delete(path), 2000);
+    this.creating.set(path, (this.creating.get(path) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      window.setTimeout(() => {
+        const count = (this.creating.get(path) ?? 1) - 1;
+        if (count > 0) this.creating.set(path, count);
+        else this.creating.delete(path);
+      }, 2000);
+    };
   }
 
   /**
    * Give a note that already exists a type: values, defaults and tags in its
    * frontmatter, the body template, and the type's folder and name. Every
    * check runs before anything is written, so a failure leaves the note as
-   * it was.
+   * it was: the note is claimed until the call settles, so apply-on-create
+   * cannot fill a new empty note behind a failed call.
    */
   async applyType(
     type: TypeDef,
     file: TFile,
     options: ApplyTypeOptions = {},
+  ): Promise<ApplyTypeResult> {
+    const release = this.claim(file.path);
+    try {
+      return await this.writeType(type, file, options);
+    } finally {
+      release();
+    }
+  }
+
+  private async writeType(
+    type: TypeDef,
+    file: TFile,
+    options: ApplyTypeOptions,
   ): Promise<ApplyTypeResult> {
     const overwrite = (options.frontmatter ?? "overwrite") === "overwrite";
     const addBody = (options.body ?? "template") === "template";

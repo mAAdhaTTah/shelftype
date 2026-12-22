@@ -381,37 +381,40 @@ export default class ShelftypePlugin extends Plugin {
       );
     }
     const { form, ...rest } = options;
-    const values = this.objects.checkGiven(type, rest.values ?? {});
-    const fields = form ? this.formFields(type, form) : [];
-    if (fields.length === 0) {
-      return this.objects.applyType(type, file, { ...rest, values });
-    }
+    // Keep apply-on-create off the note until this call settles, so a
+    // failure leaves a new empty note as it was, however fast it fails.
     const release = this.objects.claim(file.path);
-    return new Promise<ApplyTypeResult>(resolve => {
-      new FormModal(this.app, this.host, {
-        title: type.label,
-        submitLabel: "Save",
-        fields,
-        values,
-        onSubmit: async submitted => {
-          const merged = { ...values };
-          for (const [name, value] of Object.entries(submitted)) {
-            if (isEmpty(value)) delete merged[name];
-            else merged[name] = value;
-          }
-          const result = await this.objects.applyType(type, file, {
-            ...rest,
-            values: merged,
-          });
-          release();
-          resolve(result);
-        },
-        onCancel: () => {
-          release();
-          resolve({ path: file.path, cancelled: true });
-        },
-      }).open();
-    });
+    try {
+      const values = this.objects.checkGiven(type, rest.values ?? {});
+      const fields = form ? this.formFields(type, form) : [];
+      if (fields.length === 0) {
+        return await this.objects.applyType(type, file, { ...rest, values });
+      }
+      return await new Promise<ApplyTypeResult>(resolve => {
+        new FormModal(this.app, this.host, {
+          title: type.label,
+          submitLabel: "Save",
+          fields,
+          values,
+          onSubmit: async submitted => {
+            const merged = { ...values };
+            for (const [name, value] of Object.entries(submitted)) {
+              if (isEmpty(value)) delete merged[name];
+              else merged[name] = value;
+            }
+            resolve(
+              await this.objects.applyType(type, file, {
+                ...rest,
+                values: merged,
+              }),
+            );
+          },
+          onCancel: () => resolve({ path: file.path, cancelled: true }),
+        }).open();
+      });
+    } finally {
+      release();
+    }
   }
 
   /** The fields a form option asks for. */
