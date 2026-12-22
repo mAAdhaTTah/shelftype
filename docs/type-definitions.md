@@ -260,6 +260,26 @@ The CLI does the same without a form:
 `obsidian shelftype:apply:<type> path=<note> values.title=…`, with the options
 above as flags of the same names.
 
+## Changing the fields of a typed note
+
+`setFields` changes some fields of a note that already has the type, and
+nothing else: no defaults, tags, body or move. A value that is empty (`null`,
+`""` or `[]`) removes the field. A note without the type's tag, a name that
+is not one of the type's fields, or clearing a required field is an error,
+and every value is checked before anything is written.
+
+```js
+await app.plugins.plugins.shelftype.api.setFields(
+  "objects/people/Ada Lovelace.md", // a TFile or a vault path
+  "person",
+  { company: "Analytical Engines", linkedin: null },
+);
+```
+
+On the CLI it is `obsidian shelftype:set:<type> path=<note> values.<name>=…`.
+An empty flag, such as `values.linkedin=`, clears the field. For a field that
+comes from a mixin, use the mixin's command: `shelftype:set:web`.
+
 ## The fields panel
 
 A note that has a type shows the type's fields as a form where its
@@ -312,6 +332,12 @@ A type's actions are shown as buttons in the fields panel of its notes.
 `style: default` makes the button plain instead of accented. A tag action's
 button is disabled when it would change nothing.
 
+On the CLI, `obsidian shelftype:action path=<note> id=<id>` runs one of a
+note's actions and prints its path. When the action would change nothing, it
+says so and changes nothing. A `command` action acts on the active note, so
+the note is opened and made active first, from the CLI and from its button
+alike.
+
 ## Notes with more than one type
 
 A note can carry several type tags and so be several types at once: an essay
@@ -358,10 +384,24 @@ added, so they have no creation command.
 Not built yet: creating a note as several types in one step, and removing a
 type from a note.
 
+## Reading notes from the CLI
+
+`obsidian shelftype:get path=<note>` shows a note's types, primary first,
+the value of every field they define, and their actions, read from the note
+as it is on disk. `format=json` gives
+`{ path, types, fields: { <name>: value or null }, actions: [{ id, label, applies }] }`.
+
+`obsidian shelftype:list type=<name>` lists the notes that carry a type's
+tag, sorted by path, as a tab-separated table with a header row.
+`fields=a,b` chooses the columns, which are otherwise the type's `form`
+fields. `format=json` gives `[{ path, values }]`, with every field of the
+type unless `fields` is given and `null` for a missing value. List values are
+joined with `, ` in the table; objects are written as JSON.
+
 ## The CLI's value formats
 
-Fields are given to `shelftype:new:<type>` and `shelftype:apply:<type>` as
-`values.<name>` flags, such as `values.first_name=Ada`, so they never clash
+Fields are given to `shelftype:new:<type>`, `shelftype:apply:<type>` and
+`shelftype:set:<type>` as `values.<name>` flags, such as `values.first_name=Ada`, so they never clash
 with the commands' own options. A field given by its bare name is an error. The prefix matches the `values`
 option of `applyType`.
 

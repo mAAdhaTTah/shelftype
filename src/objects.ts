@@ -513,22 +513,66 @@ export class ObjectService {
 
   /** Check given values against the type's fields and tidy them. */
   checkGiven(type: TypeDef, given: Values): Values {
-    const inputs = inputFields(type);
     const out: Values = {};
     for (const [name, value] of Object.entries(given)) {
-      const field = inputs.find(f => f.name === name);
-      if (!field) {
-        const computed = type.fields.some(f => f.name === name);
-        throw new ValueError(
-          computed
-            ? `${name}: Shelftype fills this field itself, so it cannot be given.`
-            : `${name}: the type "${type.name}" has no such field. Its fields are: ${inputs.map(f => f.name).join(", ") || "(none)"}.`,
-        );
-      }
-      const normalized = normalizeValue(field, value);
+      const normalized = normalizeValue(this.inputField(type, name), value);
       if (!isEmpty(normalized)) out[name] = normalized;
     }
     return out;
+  }
+
+  /** The input field a value is given for, or an error naming the fields. */
+  private inputField(type: TypeDef, name: string): FieldDef {
+    const inputs = inputFields(type);
+    const field = inputs.find(f => f.name === name);
+    if (field) return field;
+    const computed = type.fields.some(f => f.name === name);
+    throw new ValueError(
+      computed
+        ? `${name}: Shelftype fills this field itself, so it cannot be given.`
+        : `${name}: the type "${type.name}" has no such field. Its fields are: ${inputs.map(f => f.name).join(", ") || "(none)"}.`,
+    );
+  }
+
+  /**
+   * Set some fields of a note that has the type, and nothing else: no
+   * defaults, tags, body or move. An empty value removes the field's key.
+   * Every value is checked before anything is written.
+   */
+  async setValues(type: TypeDef, file: TFile, given: Values): Promise<void> {
+    if (!this.typesOf(file).includes(type)) {
+      throw new ValueError(
+        `${file.path}: the note does not have the type "${type.name}": its tags do not include "${type.tag}". Give it the type first, with shelftype:apply:${type.name} or applyType.`,
+      );
+    }
+    if (Object.keys(given).length === 0) {
+      throw new ValueError(
+        `Give at least one field to set. The type "${type.name}" has: ${inputFields(
+          type,
+        )
+          .map(f => f.name)
+          .join(", ")}.`,
+      );
+    }
+    const values: Values = {};
+    for (const [name, value] of Object.entries(given)) {
+      const field = this.inputField(type, name);
+      const normalized = normalizeValue(field, value);
+      if (isEmpty(normalized) && field.required) {
+        throw new ValueError(
+          `${name}: this field is required, so it cannot be cleared. Give it a value instead.`,
+        );
+      }
+      values[name] = normalized;
+    }
+    // Fail on frontmatter Obsidian would rewrite before touching it.
+    this.frontmatterOf(await this.app.vault.read(file), file);
+    await this.setFields(file, values);
+  }
+
+  /** A note's frontmatter as it is on disk, ahead of the metadata cache. */
+  async readFrontmatter(file: TFile): Promise<Values> {
+    return this.frontmatterOf(await this.app.vault.read(file), file);
   }
 
   /** A note's frontmatter as an object; empty when it has none. */
