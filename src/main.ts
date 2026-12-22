@@ -383,7 +383,7 @@ export default class ShelftypePlugin extends Plugin {
     const { form, ...rest } = options;
     // Keep apply-on-create off the note until this call settles, so a
     // failure leaves a new empty note as it was, however fast it fails.
-    using _claim = this.objects.claim(file.path);
+    using claim = this.objects.claim(file.path);
     const values = this.objects.checkGiven(type, rest.values ?? {});
     const fields = form ? this.formFields(type, form) : [];
     if (fields.length === 0) {

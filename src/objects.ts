@@ -359,7 +359,7 @@ export class ObjectService {
     await this.ensureFolder(path);
     let file: TFile;
     {
-      using _claim = this.claim(path);
+      using claim = this.claim(path);
       file = await this.app.vault.create(path, content);
     }
     await this.afterWrite(type, file, content, related);
@@ -429,7 +429,7 @@ export class ObjectService {
     file: TFile,
     options: ApplyTypeOptions = {},
   ): Promise<ApplyTypeResult> {
-    using _claim = this.claim(file.path);
+    using claim = this.claim(file.path);
     const overwrite = (options.frontmatter ?? "overwrite") === "overwrite";
     const addBody = (options.body ?? "template") === "template";
     const location = options.location ?? (isCreatable(type) ? "move" : "keep");
