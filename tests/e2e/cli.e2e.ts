@@ -68,13 +68,12 @@ describe("CLI discovery", () => {
     expect(interaction).toMatchObject({
       create: { command: "shelftype:new:interaction" },
     });
-    expect(interaction.fields).toContainEqual(
-      expect.objectContaining({
-        name: "participants",
-        type: "list",
-        of: { type: "link", to: "person" },
-      }),
-    );
+    expect(
+      interaction.fields.find(field => field.name === "participants"),
+    ).toMatchObject({
+      type: "list",
+      of: { type: "link", to: "person" },
+    });
     const describeText = obReadOnly("shelftype:describe", "type=person");
     expect.soft(describeText).toContain("Folder: objects/people");
     expect.soft(describeText).toContain("New notes get tags: inbox, person");
