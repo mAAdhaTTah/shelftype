@@ -550,18 +550,23 @@ views:
     type(field("title").querySelector("input"), "Form meeting");
     type(field("date").querySelector("input"), "2026-12-04");
     for (const name of ["Ada Lovelace", "Form Person"]) {
-      field("participants").querySelector(".shelftype-list-add").click();
-      const inputs = field("participants").querySelectorAll("input");
-      type(inputs[inputs.length - 1], name);
+      type(field("participants").querySelector("input"), name);
+      field("participants").querySelector(".shelftype-link-add").click();
     }
+    const pills = [...field("participants").querySelectorAll(".shelftype-link-pill a")].map(a => a.innerText + (a.classList.contains("is-unresolved") ? " (unresolved)" : ""));
     const venues = [...field("venue").querySelectorAll("option")].map(o => o.value + "=" + o.innerText);
     type(field("venue").querySelector("select"), "zoom");
     type(field("summary").querySelector("textarea"), "From the form");
     modal.querySelector(".shelftype-form-submit").click();
     await until(() => !document.querySelector(".modal.shelftype-form"));
     await closeModals();
-    return { labels, venues, active: app.workspace.getActiveFile()?.path };
+    return { labels, venues, pills, active: app.workspace.getActiveFile()?.path };
   `);
+  expectEqual(
+    "interaction: added participants show as link pills",
+    form.pills,
+    ["Ada Lovelace", "Form Person"],
+  );
   const formInteraction = `${INTERACTIONS}/2026-12-04 Form meeting.md`;
   expectEqual("interaction: the form's fields", form.labels, [
     "Title *",
@@ -759,6 +764,38 @@ views:
       const input = (await activePanel()).querySelector('[data-field="last_name"] input');
       return await until(() => input.value === "King");
     `),
+  );
+
+  const linkPanel = ev(`
+    const path = "${formInteraction}";
+    const view = await openNote(path, "source");
+    const el = await panelOf(view, path);
+    const field = () => el.querySelector('[data-field="participants"]');
+    const pills = () => [...field().querySelectorAll(".shelftype-link-pill a")].map(a => a.innerText);
+    const fm = () => app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(path))?.frontmatter?.participants ?? [];
+    field().querySelector('[aria-label="Remove Form Person"]').click();
+    const removed = await until(() => fm().length === 1 && fm());
+    const input = field().querySelector("input");
+    type(input, "Form Person");
+    const enabled = !field().querySelector(".shelftype-link-add").disabled;
+    field().querySelector(".shelftype-link-add").click();
+    const added = await until(() => fm().length === 2 && fm());
+    const shown = pills();
+    field().querySelector(".shelftype-link-pill a").click();
+    const opened = await until(() => app.workspace.getActiveFile()?.path === "${PEOPLE}/Ada Lovelace.md");
+    return { removed, enabled, added, shown, cleared: input.value, opened };
+  `);
+  expectEqual(
+    "interaction: the panel's link pills remove, add and open notes",
+    linkPanel,
+    {
+      removed: ["[[Ada Lovelace]]"],
+      enabled: true,
+      added: ["[[Ada Lovelace]]", "[[Form Person]]"],
+      shown: ["Ada Lovelace", "Form Person"],
+      cleared: "",
+      opened: true,
+    },
   );
 
   const interactionEmbed = ev(`

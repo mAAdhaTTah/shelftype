@@ -54,7 +54,6 @@
   display: block;
 }
 .shelftype-editor-text > input,
-.shelftype-editor-link > input,
 .shelftype-editor textarea {
   width: 100%;
 }
@@ -107,6 +106,55 @@
   margin-top: var(--size-4-2);
 }
 .metadata-property.shelftype-owned {
+  display: none;
+}
+
+/* Link editors: added links as pills, then a search box and Add. */
+.shelftype-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+}
+.shelftype-link-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+}
+.shelftype-link-pills:empty {
+  display: none;
+}
+.shelftype-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-2-1) var(--size-2-1) var(--size-2-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  font-size: var(--font-ui-small);
+  max-width: 100%;
+}
+.shelftype-link-pill > a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelftype-link-remove {
+  padding: var(--size-2-1);
+  height: auto;
+}
+.shelftype-link-remove svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.shelftype-link-add-row {
+  display: flex;
+  gap: var(--size-4-2);
+}
+.shelftype-link-add-row > input {
+  flex: 1;
+  min-width: 0;
+}
+.shelftype-link-add-row.shelftype-hidden {
   display: none;
 }
 
