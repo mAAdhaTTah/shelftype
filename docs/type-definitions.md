@@ -332,6 +332,12 @@ A type's actions are shown as buttons in the fields panel of its notes.
 `style: default` makes the button plain instead of accented. A tag action's
 button is disabled when it would change nothing.
 
+On the CLI, `obsidian shelftype:action path=<note> id=<id>` runs one of a
+note's actions and prints its path. When the action would change nothing, it
+says so and changes nothing. A `command` action acts on the active note, so
+the note is opened and made active first, from the CLI and from its button
+alike.
+
 ## Notes with more than one type
 
 A note can carry several type tags and so be several types at once: an essay
@@ -377,6 +383,20 @@ added, so they have no creation command.
 
 Not built yet: creating a note as several types in one step, and removing a
 type from a note.
+
+## Reading notes from the CLI
+
+`obsidian shelftype:get path=<note>` shows a note's types, primary first,
+the value of every field they define, and their actions, read from the note
+as it is on disk. `format=json` gives
+`{ path, types, fields: { <name>: value or null }, actions: [{ id, label, applies }] }`.
+
+`obsidian shelftype:list type=<name>` lists the notes that carry a type's
+tag, sorted by path, as a tab-separated table with a header row.
+`fields=a,b` chooses the columns, which are otherwise the type's `form`
+fields. `format=json` gives `[{ path, values }]`, with every field of the
+type unless `fields` is given and `null` for a missing value. List values are
+joined with `, ` in the table; objects are written as JSON.
 
 ## The CLI's value formats
 

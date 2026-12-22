@@ -72,6 +72,12 @@ export function templaterBusy(app: App): Promise<void> | undefined {
   });
 }
 
+/** Whether Obsidian has a command with this ID. */
+export function hasCommand(app: App, id: string): boolean {
+  const commands = (app as unknown as InternalApp).commands;
+  return !!commands?.commands && id in commands.commands;
+}
+
 export function executeCommand(app: App, id: string): boolean {
   const commands = (app as unknown as InternalApp).commands;
   if (!commands?.commands || !(id in commands.commands)) return false;

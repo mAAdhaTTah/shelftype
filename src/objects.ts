@@ -570,6 +570,11 @@ export class ObjectService {
     await this.setFields(file, values);
   }
 
+  /** A note's frontmatter as it is on disk, ahead of the metadata cache. */
+  async readFrontmatter(file: TFile): Promise<Values> {
+    return this.frontmatterOf(await this.app.vault.read(file), file);
+  }
+
   /** A note's frontmatter as an object; empty when it has none. */
   private frontmatterOf(content: string, file: TFile): Values {
     const info = getFrontMatterInfo(content);

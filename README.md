@@ -98,6 +98,9 @@ obsidian shelftype:new:person values.first_name=Ada values.last_name=Lovelace \
   values.emails=ada@example.com,countess@example.com
 obsidian shelftype:apply:interaction path=Inbox/Call.md values.title=Call  # type a note
 obsidian shelftype:set:person path="objects/people/Ada Lovelace.md" values.company=  # clear a field
+obsidian shelftype:get path="objects/people/Ada Lovelace.md"  # types, values, actions
+obsidian shelftype:list type=person fields=first_name,emails  # a type's notes
+obsidian shelftype:action path=Inbox/Call.md id=remove-from-inbox  # run an action
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
 obsidian shelftype:docs                   # the type-definition format

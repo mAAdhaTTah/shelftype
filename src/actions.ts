@@ -1,6 +1,6 @@
-import { App, Notice, TFile } from "obsidian";
+import type { App, TFile } from "obsidian";
 import type { ActionDef } from "./core/schema";
-import { executeCommand } from "./internals";
+import { executeCommand, hasCommand } from "./internals";
 
 const readTags = (frontmatter: Record<string, unknown>): string[] => {
   const raw = frontmatter.tags;
@@ -20,19 +20,29 @@ export function actionApplies(action: ActionDef, tags: string[]): boolean {
   return true;
 }
 
-/** Run a declarative action against a note. */
+/**
+ * Run a declarative action against a note. A `command` action runs an
+ * Obsidian command, which acts on the active note, so the note is opened
+ * and made active first. Rejects when the command does not exist.
+ */
 export async function runAction(
   app: App,
   file: TFile,
   action: ActionDef,
 ): Promise<void> {
   if (action.do === "command") {
-    if (!executeCommand(app, action.command ?? "")) {
-      new Notice(
-        `The "${action.label}" action runs the command "${action.command}", but Obsidian has no command with that ID. Check "command:" under the action "${action.id}" in the type's type.md. A command's ID looks like "plugin-id:command-name".`,
-        10000,
+    const id = action.command ?? "";
+    if (!hasCommand(app, id)) {
+      throw new Error(
+        `The "${action.label}" action runs the command "${id}", but Obsidian has no command with that ID. Check "command:" under the action "${action.id}" in the type's type.md. A command's ID looks like "plugin-id:command-name".`,
       );
     }
+    if (app.workspace.getActiveFile()?.path !== file.path) {
+      const leaf = app.workspace.getLeaf(false);
+      await leaf.openFile(file);
+      app.workspace.setActiveLeaf(leaf, { focus: true });
+    }
+    executeCommand(app, id);
     return;
   }
   await app.fileManager.processFrontMatter(

@@ -232,6 +232,7 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
     },
     apply: { command: `shelftype:apply:${type.name}` },
     set: { command: `shelftype:set:${type.name}` },
+    list: { command: `shelftype:list type=${type.name}` },
   };
 }
 
@@ -267,7 +268,9 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   }
   if (type.actions.length > 0) {
     lines.push("");
-    lines.push("Actions (buttons on the note):");
+    lines.push(
+      "Actions (buttons on the note; run one with obsidian shelftype:action path=<note> id=<id>):",
+    );
     for (const action of type.actions) {
       lines.push(`  ${action.id}  ${action.label}`);
     }
@@ -277,6 +280,9 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push(`  ${exampleCommand(type)}`);
   lines.push(
     `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus values.<name> flags.`,
+  );
+  lines.push(
+    `List its notes: obsidian shelftype:list type=${type.name}, with fields=<a,b> for columns. Read one: obsidian shelftype:get path=<note>.`,
   );
   lines.push(
     `Change fields of one of its notes: obsidian shelftype:set:${type.name} path=<note> plus values.<name> flags; values.<name>= clears a field.`,
