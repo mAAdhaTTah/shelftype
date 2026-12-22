@@ -2,7 +2,7 @@
  * The few places Shelftype reaches past Obsidian's public API, typed and kept
  * in one file so they are easy to find when one of them moves.
  */
-import type { App, Events, TFile } from "obsidian";
+import type { App, Events, TAbstractFile, TFile } from "obsidian";
 
 interface PeriodicNotesPeriod {
   enabled?: boolean;
@@ -103,5 +103,24 @@ export function unregisterCliHandler(
   ).cli;
   if (typeof cli?.unregisterHandler !== "function") return false;
   cli.unregisterHandler(command, handler);
+  return true;
+}
+
+/**
+ * Show a file or folder in the file explorer, as its "Reveal file in
+ * navigation" does. Returns false if the file explorer is off or has moved.
+ */
+export function revealInFileExplorer(app: App, file: TAbstractFile): boolean {
+  const explorer = (
+    app as unknown as {
+      internalPlugins?: {
+        getEnabledPluginById?: (id: string) => {
+          revealInFolder?: (file: TAbstractFile) => void;
+        } | null;
+      };
+    }
+  ).internalPlugins?.getEnabledPluginById?.("file-explorer");
+  if (typeof explorer?.revealInFolder !== "function") return false;
+  explorer.revealInFolder(file);
   return true;
 }

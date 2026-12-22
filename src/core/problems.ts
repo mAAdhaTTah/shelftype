@@ -28,6 +28,68 @@ export function formatProblems(
   return out.join("\n\n");
 }
 
+/** A problem with the path of the file or folder it is in. */
+export type ProblemEntry = [path: string, problem: Problem];
+
+/** Every problem, in the order the map lists them. */
+export const problemEntries = (
+  problems: Iterable<[string, Problem[]]>,
+): ProblemEntry[] =>
+  [...problems].flatMap(([path, list]) =>
+    list.map((problem): ProblemEntry => [path, problem]),
+  );
+
+/**
+ * What makes two problems the same problem. The line is left out, so a
+ * problem stays the same one while lines are added or removed above it.
+ */
+const problemKey = ([path, problem]: ProblemEntry): string =>
+  JSON.stringify([path, problem.at, problem.problem]);
+
+/**
+ * The problems in `after` that are not in `before`, in `after`'s order.
+ * Both are counted as multisets: a second copy of a problem is new.
+ */
+export function newProblems(
+  before: Iterable<[string, Problem[]]>,
+  after: Iterable<[string, Problem[]]>,
+): ProblemEntry[] {
+  const seen = new Map<string, number>();
+  for (const entry of problemEntries(before)) {
+    const key = problemKey(entry);
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  return problemEntries(after).filter(entry => {
+    const key = problemKey(entry);
+    const left = seen.get(key) ?? 0;
+    if (left === 0) return true;
+    seen.set(key, left - 1);
+    return false;
+  });
+}
+
+/** The name of the command that lists every problem. */
+export const SHOW_PROBLEMS_COMMAND = "Show problems in type definitions";
+
+/**
+ * What the notice says when a change leaves new problems: the first one,
+ * where it is, and how to see the rest.
+ */
+export function problemNoticeText(news: ProblemEntry[]): string {
+  const [first, ...rest] = news;
+  if (!first) return "";
+  const [path, problem] = first;
+  const more =
+    rest.length === 0
+      ? ""
+      : ` ${rest.length} more new ${rest.length === 1 ? "problem" : "problems"}.`;
+  return [
+    `Shelftype: a problem in ${problemLocation(path, problem)}`,
+    `${problem.problem}${more}`,
+    `Click to see ${news.length === 1 ? "the fix" : "every problem"}, or run "${SHOW_PROBLEMS_COMMAND}".`,
+  ].join("\n");
+}
+
 /** The result of checking every definition, as `shelftype:check` prints it. */
 export function checkReport(
   problems: Map<string, Problem[]>,

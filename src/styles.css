@@ -217,3 +217,46 @@
   width: var(--icon-s);
   height: var(--icon-s);
 }
+
+/* Problems in a type definition, at the top of the definition. */
+.shelftype-problem-banner {
+  margin-bottom: var(--size-4-4);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-left: 3px solid var(--text-error);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.cm-sizer > .shelftype-problem-banner {
+  max-width: var(--file-line-width);
+  margin-left: auto;
+  margin-right: auto;
+}
+.shelftype-problem-banner-title {
+  font-weight: var(--font-semibold);
+  color: var(--text-error);
+  margin-bottom: var(--size-4-1);
+}
+.shelftype-problem-banner-row {
+  padding: var(--size-2-2) var(--size-4-2);
+  border-radius: var(--radius-s);
+}
+.shelftype-problem-banner-row.is-clickable {
+  cursor: var(--cursor);
+}
+.shelftype-problem-banner-row.is-clickable:hover,
+.shelftype-problem-banner-row.is-clickable:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+.shelftype-problem-location {
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: var(--font-smallest);
+}
+.shelftype-problem-fix {
+  color: var(--text-muted);
+}
+.shelftype-problem-notice {
+  cursor: var(--cursor);
+  white-space: pre-line;
+}

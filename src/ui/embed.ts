@@ -5,9 +5,9 @@
  */
 import { App, Component, MarkdownRenderer, MarkdownView } from "obsidian";
 import type { ObjectService } from "../objects";
+import { viewSlot, type SlotPosition } from "./slot";
 
-const POSITIONS = ["header", "footer"] as const;
-type Position = (typeof POSITIONS)[number];
+const POSITIONS: readonly SlotPosition[] = ["header", "footer"];
 
 interface Mounted {
   key: string;
@@ -16,7 +16,10 @@ interface Mounted {
 }
 
 export class EmbedManager extends Component {
-  private mounted = new Map<MarkdownView, Partial<Record<Position, Mounted>>>();
+  private mounted = new Map<
+    MarkdownView,
+    Partial<Record<SlotPosition, Mounted>>
+  >();
 
   constructor(
     private app: App,
@@ -47,7 +50,7 @@ export class EmbedManager extends Component {
     this.mounted.delete(view);
   }
 
-  private unmount(view: MarkdownView, position: Position): void {
+  private unmount(view: MarkdownView, position: SlotPosition): void {
     const slots = this.mounted.get(view);
     const mounted = slots?.[position];
     if (!slots || !mounted) return;
@@ -57,39 +60,12 @@ export class EmbedManager extends Component {
     delete slots[position];
   }
 
-  /**
-   * Where a position's content goes, and how to put it there.
-   *
-   * Reading view rebuilds its sizer and drops anything foreign, but keeps
-   * the header and footer elements it sets aside for this. The editor's
-   * sizer leaves extra children alone: the header goes just before the
-   * note's text, after the title and properties, and the footer goes last.
-   */
-  private slot(
-    view: MarkdownView,
-    position: Position,
-  ): { parent: HTMLElement; place: (el: HTMLElement) => void } | null {
-    if (view.getMode() === "preview") {
-      const parent = view.contentEl.querySelector<HTMLElement>(
-        `.markdown-preview-sizer > .mod-${position}`,
-      );
-      return parent && { parent, place: el => parent.appendChild(el) };
-    }
-    const parent = view.contentEl.querySelector<HTMLElement>(".cm-sizer");
-    if (!parent) return null;
-    if (position === "footer") {
-      return { parent, place: el => parent.appendChild(el) };
-    }
-    const text = parent.querySelector(":scope > .cm-contentContainer");
-    return text && { parent, place: el => parent.insertBefore(el, text) };
-  }
-
-  private refresh(view: MarkdownView, position: Position): void {
+  private refresh(view: MarkdownView, position: SlotPosition): void {
     const file = view.file;
     const types = file
       ? this.objects.typesOf(file).filter(t => t[position] !== "")
       : [];
-    const slot = this.slot(view, position);
+    const slot = viewSlot(view, position);
     if (!file || types.length === 0 || !slot) {
       this.unmount(view, position);
       return;

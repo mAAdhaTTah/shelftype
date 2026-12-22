@@ -49,8 +49,9 @@ export async function until<T>(
   }
 }
 
+/** Closes dialogs and pickers: a picker is a `.prompt`, not a `.modal`. */
 export async function closeModals() {
-  for (let i = 0; i < 10 && document.querySelector(".modal"); i++) {
+  for (let i = 0; i < 10 && document.querySelector(".modal-container"); i++) {
     document.body.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Escape",
@@ -231,4 +232,77 @@ export async function openSettings() {
     };
   };
   return { el: tab.containerEl, shown, search, close: () => setting.close() };
+}
+
+/** The text of each notice Shelftype shows about new definition problems. */
+export function problemNotices() {
+  return [
+    ...document.querySelectorAll<HTMLElement>(".shelftype-problem-notice"),
+  ].map(el => el.innerText.trim());
+}
+export function clearNotices() {
+  document.querySelectorAll(".notice").forEach(el => el.remove());
+}
+
+/** Opens a note in source mode, where a definition's YAML is edited. */
+export async function openSource(path: string) {
+  const leaf = app.workspace.getLeaf(false);
+  await leaf.openFile(note(path), { state: { mode: "source", source: true } });
+  return markdownView(leaf);
+}
+
+/** Types text at the end of a line, a few characters at a time. */
+export async function typeAt(
+  view: MarkdownView,
+  line: number,
+  text: string,
+  pause = 150,
+) {
+  const { editor } = view;
+  const start = editor.posToOffset({ line, ch: editor.getLine(line).length });
+  let last = Date.now();
+  for (let i = 0; i < text.length; i += 3) {
+    editor.replaceRange(text.slice(i, i + 3), editor.offsetToPos(start + i));
+    last = Date.now();
+    await sleep(pause);
+  }
+  return last;
+}
+
+/** The banner of problems on a view, if there is one. */
+export function problemBanner(view: MarkdownView) {
+  const slot =
+    view.getMode() === "preview" ? ".markdown-preview-sizer" : ".cm-sizer";
+  const el = view.contentEl.querySelector<HTMLElement>(
+    `${slot} .shelftype-problem-banner`,
+  );
+  if (!el) return null;
+  return {
+    el,
+    inEditor: el.parentElement?.classList.contains("cm-sizer") ?? false,
+    beforeText:
+      el.nextElementSibling?.classList.contains("cm-contentContainer") ?? false,
+    inHeader: el.parentElement?.classList.contains("mod-header") ?? false,
+    title: el.querySelector<HTMLElement>(".shelftype-problem-banner-title")!
+      .innerText,
+    rows: [
+      ...el.querySelectorAll<HTMLElement>(".shelftype-problem-banner-row"),
+    ].map(row => row.innerText.trim()),
+    lines: [
+      ...el.querySelectorAll<HTMLElement>(
+        ".shelftype-problem-banner-row[data-line]",
+      ),
+    ].map(row => Number(row.dataset.line)),
+  };
+}
+/** Waits for a notice about new definition problems, and reads them all. */
+export function awaitProblemNotices() {
+  return until(
+    () => {
+      const notices = problemNotices();
+      return notices.length > 0 ? notices : null;
+    },
+    8000,
+    "a notice about new definition problems",
+  );
 }

@@ -15,7 +15,11 @@ import {
   type FieldDef,
   type TypeDef,
 } from "./core/schema";
-import { formatProblems, type NewTypeOptions } from "./core/problems";
+import {
+  formatProblems,
+  SHOW_PROBLEMS_COMMAND,
+  type NewTypeOptions,
+} from "./core/problems";
 import { isEmpty, ValueError } from "./core/values";
 import {
   ObjectExistsError,
@@ -33,6 +37,9 @@ import { EmbedManager } from "./ui/embed";
 import { HOVER_SOURCE, type EditorHost } from "./ui/fieldEditor";
 import { FormModal } from "./ui/formModal";
 import { FieldsPanel } from "./ui/panel";
+import { ProblemBanner } from "./ui/problemBanner";
+import { showProblems } from "./ui/problemList";
+import { ProblemNotifier } from "./ui/problemNotifier";
 
 class TypeSuggestModal extends FuzzySuggestModal<TypeDef> {
   constructor(
@@ -92,6 +99,7 @@ export default class ShelftypePlugin extends Plugin {
   registry!: TypeRegistry;
   objects!: ObjectService;
   private embeds!: EmbedManager;
+  private banner!: ProblemBanner;
   private panel!: FieldsPanel;
   private host!: EditorHost;
   /** IDs of the per-type commands currently registered. */
@@ -129,6 +137,13 @@ export default class ShelftypePlugin extends Plugin {
       },
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
+    this.banner = this.addChild(new ProblemBanner(this.app, this.registry));
+    // Loaded before the first reload, so it takes what is there as known.
+    this.addChild(
+      new ProblemNotifier(this.app, this.registry, () =>
+        showProblems(this.app, this.registry),
+      ),
+    );
     const settingTab = new ShelftypeSettingTab(this.app, this);
     this.addSettingTab(settingTab);
     // Settings search indexes the tab's definitions, which list the types.
@@ -221,6 +236,11 @@ export default class ShelftypePlugin extends Plugin {
       },
     });
     this.addCommand({
+      id: "show-problems",
+      name: SHOW_PROBLEMS_COMMAND,
+      callback: () => showProblems(this.app, this.registry),
+    });
+    this.addCommand({
       id: "reload-types",
       name: "Reload type definitions",
       callback: async () => {
@@ -254,6 +274,7 @@ export default class ShelftypePlugin extends Plugin {
         () => {
           this.panel.refreshAll();
           this.embeds.refreshAll();
+          this.banner.refreshAll();
         },
         50,
         true,

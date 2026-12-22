@@ -114,7 +114,10 @@ objects and lists of objects take JSON; links take a note name. The command
 prints the path of the note, or a line starting `Error:`.
 
 `shelftype:check` is how to find out why a definition is not doing what it
-should. Each problem gives the file and line, what is wrong, and the fix.
+should. Each problem gives the file and line, what is wrong, and the fix. In
+Obsidian, the same problems are listed at the top of the `type.md` they are
+in, a notice names a new one once typing pauses, and **Show problems in type
+definitions** goes to any of them.
 
 ## Working with other plugins
 
