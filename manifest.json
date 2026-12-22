@@ -2,7 +2,7 @@
   "id": "shelftype",
   "name": "Shelftype",
   "version": "0.1.0",
-  "minAppVersion": "1.12.2",
+  "minAppVersion": "1.14.0",
   "description": "Make your vault a system of typed objects. One definition per type covers its fields, folder, template, form, inline widgets and embedded content.",
   "author": "James DiGioia",
   "authorUrl": "https://jamesdigioia.com",

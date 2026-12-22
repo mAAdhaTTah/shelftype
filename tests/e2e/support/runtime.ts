@@ -5,13 +5,26 @@ import type { EditorHost } from "../../../src/ui/fieldEditor";
 
 type TestPlugin = Pick<
   Shelftype,
-  "settings" | "registry" | "objects" | "openCreateForm"
+  | "settings"
+  | "registry"
+  | "objects"
+  | "openCreateForm"
+  | "saveSettings"
+  | "loadData"
 > & { host: EditorHost };
 type TestApp = App & {
   plugins: { plugins: Record<string, unknown> & { shelftype: TestPlugin } };
   commands: {
     commands: Record<string, unknown>;
     executeCommandById(id: string): boolean;
+  };
+  setting: {
+    open(): void;
+    close(): void;
+    openTabById(id: string): void;
+    activeTab: { containerEl: HTMLElement } | null;
+    searchComponent: { inputEl: HTMLInputElement };
+    searchResultsEl: HTMLElement;
   };
 };
 export const app = (window as unknown as { app: TestApp }).app;
@@ -154,4 +167,39 @@ export async function openForm(command: string) {
       return until(() => find(modal, ".shelftype-form-error").innerText);
     },
   };
+}
+
+/** Opens Shelftype's settings tab, and reads what it and settings search show. */
+export async function openSettings() {
+  const { setting } = app;
+  setting.open();
+  setting.openTabById("shelftype");
+  const tab = await until(() => setting.activeTab);
+  const search = async (query: string) => {
+    type(setting.searchComponent.inputEl, query);
+    await sleep(300);
+    const found = setting.searchResultsEl.innerText;
+    type(setting.searchComponent.inputEl, "");
+    return found;
+  };
+  const shown = () => {
+    const el = tab.containerEl;
+    const visible = (selector: string) =>
+      [...el.querySelectorAll<HTMLElement>(selector)].filter(
+        row => row.offsetParent !== null,
+      );
+    return {
+      headings: visible(".setting-item-heading").map(row =>
+        row.innerText.trim(),
+      ),
+      types: visible(".shelftype-type-icon").map(icon =>
+        icon.parentElement!.innerText.trim(),
+      ),
+      problems: visible(".shelftype-problem").map(
+        row => find(row, ".setting-item-name").innerText,
+      ),
+      empty: el.innerText.includes("No types found in the types folder."),
+    };
+  };
+  return { el: tab.containerEl, shown, search, close: () => setting.close() };
 }
