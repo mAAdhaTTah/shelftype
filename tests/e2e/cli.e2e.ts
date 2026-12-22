@@ -107,8 +107,15 @@ describe("CLI creation", () => {
       "values.websites=https://example.com",
     );
     expect
-      .soft(out, "person: prints the new path")
-      .toEqual(`${PEOPLE}/Cli Person.md`);
+      .soft(out, "person: prints the new path, then the links to no note")
+      .toEqual(
+        [
+          `${PEOPLE}/Cli Person.md`,
+          'Warning: circles: No note named "Friends" exists. Create a note named "Friends", or pick a note that exists.',
+          'Warning: circles: No note named "Family" exists. Create a note named "Family", or pick a note that exists.',
+          'Warning: outreaches: No note named "Autumn drive" exists. Create a note named "Autumn drive", or pick a note that exists.',
+        ].join("\n"),
+      );
     expect
       .soft(
         frontmatter(`${PEOPLE}/Cli Person.md`),

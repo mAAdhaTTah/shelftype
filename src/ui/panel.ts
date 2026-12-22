@@ -24,7 +24,13 @@ import {
 import { isEmpty, normalizeValue } from "../core/values";
 import type { ObjectService } from "../objects";
 import type { EditorHost } from "./fieldEditor";
-import { buildFieldRows, type FieldRow } from "./fieldRows";
+import type { LinkProblem, RelationProblem } from "../core/links";
+import {
+  buildFieldRows,
+  showRowProblems,
+  type FieldRow,
+  type ProblemButton,
+} from "./fieldRows";
 
 interface Mounted {
   key: string;
@@ -175,6 +181,7 @@ export class FieldsPanel extends Component {
     for (const [name, row] of mounted.rows) {
       if (!row.editor.isBusy()) row.editor.setValue(frontmatter[name]);
     }
+    this.showProblems(mounted, frontmatter);
     const tags = this.objects.tagsOf(file);
     for (const action of actions) {
       const button = mounted.buttons.get(action.id);
@@ -324,6 +331,42 @@ export class FieldsPanel extends Component {
     };
     this.mounted.set(view, mounted);
     return mounted;
+  }
+
+  /**
+   * Under each field, what is wrong with its links as saved: a target that
+   * does not exist or has another type, or a computed link that is stale.
+   */
+  private showProblems(
+    mounted: Mounted,
+    frontmatter: Record<string, unknown>,
+  ): void {
+    const { file } = mounted;
+    const byField = new Map<string, LinkProblem[]>();
+    for (const problem of this.objects.noteLinkProblems(file, frontmatter)) {
+      byField.set(problem.field, [
+        ...(byField.get(problem.field) ?? []),
+        problem,
+      ]);
+    }
+    const update = (problem: LinkProblem): ProblemButton | undefined =>
+      problem.kind === "relation"
+        ? {
+            text: "Update",
+            run: () =>
+              void this.objects
+                .setField(
+                  file,
+                  problem.field,
+                  (problem as RelationProblem).expected ?? "",
+                  true,
+                )
+                .catch((error: Error) => new Notice(error.message, 10000)),
+          }
+        : undefined;
+    for (const [name, row] of mounted.rows) {
+      showRowProblems(row, byField.get(name) ?? [], update);
+    }
   }
 
   /** Hide Obsidian's property rows for the fields the panel edits. */

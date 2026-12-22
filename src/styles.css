@@ -277,6 +277,35 @@
   white-space: pre-line;
 }
 
+/* Problems with a field's links, under its editor. Warnings, not errors:
+   the value is saved. */
+.shelftype-field-problems:empty {
+  display: none;
+}
+.shelftype-field-problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  margin-top: var(--size-2-2);
+  font-size: var(--font-ui-smaller);
+}
+.shelftype-field-problem {
+  padding-left: var(--size-4-2);
+  border-left: 2px solid var(--text-warning);
+}
+.shelftype-field-problem .shelftype-problem-text {
+  color: var(--text-warning);
+}
+.shelftype-field-problem-button {
+  margin-left: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+}
+/* A problem keeps its row in view while empty fields are hidden. */
+.shelftype-panel:not(.shelftype-show-empty)
+  .shelftype-field-empty.shelftype-has-problem {
+  display: flex;
+}
+
 /* The creation dialog's choice of other types for the note. */
 .shelftype-form-type-list {
   display: flex;

@@ -202,6 +202,8 @@ export default class ShelftypePlugin extends Plugin {
           ? this.objects.notesOf(target)
           : this.app.vault.getMarkdownFiles();
       },
+      checkLinks: (field, value) =>
+        this.objects.linkProblems([field], { [field.name]: value }),
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
     // Notes shown inside something else: hover previews, embeds, canvas.
@@ -385,6 +387,8 @@ export default class ShelftypePlugin extends Plugin {
       // where timers are held back, so these refresh without one.
       const afterChange = coalesce(refreshAll);
       this.registerEvent(this.app.metadataCache.on("changed", afterChange));
+      // A link to a note that is deleted no longer resolves.
+      this.registerEvent(this.app.metadataCache.on("deleted", afterChange));
       this.registerEvent(this.app.vault.on("rename", afterChange));
       this.registerEvent(this.registry.on("change", afterChange));
       afterLayout();

@@ -171,8 +171,23 @@ malformed definition produces a definition warning. If Bases is unavailable
 or a query fails to load, the picker shows a notice and no suggestions.
 If a filter throws on individual notes, the picker skips those notes and
 reports the count and first error.
-You can still type a link manually. Suggestions never validate or rewrite
-stored links or CLI input.
+You can still type a link manually. A query only chooses suggestions: it
+does not check or rewrite a link.
+
+### Checking links
+
+Shelftype checks each link against the note it points at:
+
+- **The note does not exist.** This is allowed, as it is in Obsidian, and
+  the link is flagged.
+- **The note does not have the type in `to`.** The link is flagged in the
+  fields panel and the creation dialog, and saved anyway. The CLI refuses it
+  and changes nothing, since an agent cannot see a flag before it acts.
+
+A flag sits under the field, with what is wrong and how to fix it. A note
+has a type when its tags include the type's tag, so a note with several
+types counts as each of them. Links in a list are checked one by one. A
+`to` naming a type that is not defined checks only that the note exists.
 
 ## Placeholders
 
@@ -220,6 +235,13 @@ A link field with `relation` is computed, not asked for:
 When a note is created, the notes either side of it are updated too: the
 previous note's `next` and the following note's `previous` point at the new
 one.
+
+Shelftype owns these links. The fields panel shows them as links to follow,
+not to edit, and the CLI does not take them. A link that is no longer what
+Shelftype would set, such as `previous` after the note before it is deleted,
+is flagged in the panel with an **Update** button that sets it. A `week`,
+`month`, `quarter` or `year` link to a note that does not exist yet is not
+flagged.
 
 ## Applying a type to new notes
 
@@ -329,6 +351,12 @@ On the CLI it is `obsidian shelftype:set:<type> path=<note> values.<name>=…`.
 An empty flag, such as `values.linkedin=`, clears the field. For a field that
 comes from a mixin, use the mixin's command: `shelftype:set:web`. It takes
 `location=rename`, `move` or `keep` as well.
+
+`shelftype:new:<type>`, `shelftype:apply:<type>` and `shelftype:set:<type>`
+refuse a link to a note
+that does not have the field's `to` type, and change nothing. A link to a
+note that does not exist is saved, and the command prints a line starting
+`Warning:` for it after the note's path. See Checking links.
 
 ## Renaming a note from its fields
 
@@ -518,8 +546,9 @@ added, so they have no creation command of their own.
 
 `obsidian shelftype:get path=<note>` shows a note's types, primary first,
 the value of every field they define, and their actions, read from the note
-as it is on disk. `format=json` gives
-`{ path, types, fields: { <name>: value or null }, actions: [{ id, label, applies }] }`.
+as it is on disk, then any problems with its links (see Checking links).
+`format=json` gives
+`{ path, types, fields: { <name>: value or null }, actions: [{ id, label, applies }], problems: [{ field, problem, fix }] }`.
 
 `obsidian shelftype:list type=<name>` lists the notes that carry a type's
 tag, sorted by path, as a tab-separated table with a header row.

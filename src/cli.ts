@@ -60,6 +60,7 @@ import {
   type ObjectView,
 } from "./core/view";
 import typeDefinitionDocs from "../docs/type-definitions.md";
+import { linkProblemText, type LinkProblem } from "./core/links";
 import { checkReport, type NewTypeOptions } from "./core/problems";
 import { parseValue, ValueError } from "./core/values";
 import type {
@@ -174,6 +175,7 @@ async function createFromCli(
     // Fields of the added types are values.<name> flags too.
     const combined = combineTypes(type, added);
     const values = fieldValues(combined, params, newObjectFlags(combined));
+    refuseWrongTypes(deps.objects.linkProblems(inputFields(combined), values));
     const options: CreateOptions = {};
     if (added.length > 0) options.with = added;
     if (type.periodic && params.date !== undefined) options.date = params.date;
@@ -182,7 +184,10 @@ async function createFromCli(
     if (params.open !== undefined) {
       await deps.app.workspace.getLeaf(false).openFile(file);
     }
-    return file.path;
+    return withWarnings(
+      file.path,
+      deps.objects.linkProblems(inputFields(combined), values, file.path),
+    );
   } catch (error) {
     const message = (error as Error).message;
     return fail(
@@ -217,6 +222,32 @@ function typesNamed(deps: Deps, raw: string | undefined): TypeDef[] {
         }.`,
       );
     });
+}
+
+/**
+ * Refuse links to notes of the wrong type: an agent cannot see a warning
+ * before it acts, and a wrong type is almost always a mistaken name. A link
+ * to a note that does not exist yet is allowed, with a warning.
+ */
+function refuseWrongTypes(problems: LinkProblem[]): void {
+  const wrong = problems.filter(p => p.kind === "type");
+  if (wrong.length === 0) return;
+  throw new Error(
+    [
+      ...wrong.map(linkProblemText),
+      wrong.length === 1
+        ? "Nothing was changed."
+        : `Nothing was changed. Fix all ${wrong.length} links.`,
+    ].join("\n"),
+  );
+}
+
+/** A command's output, then a warning line per link to a missing note. */
+function withWarnings(output: string, problems: LinkProblem[]): string {
+  const missing = problems.filter(p => p.kind === "missing");
+  return [output, ...missing.map(p => `Warning: ${linkProblemText(p)}`)].join(
+    "\n",
+  );
 }
 
 /**
@@ -306,11 +337,17 @@ async function setFromCli(
       "move",
       "keep",
     ] as const);
+    const problems = deps.objects.linkProblems(
+      inputFields(type),
+      values,
+      file.path,
+    );
+    refuseWrongTypes(problems);
     await deps.objects.setValues(type, file, values, location);
     if (params.open !== undefined) {
       await deps.app.workspace.getLeaf(false).openFile(file);
     }
-    return file.path;
+    return withWarnings(file.path, problems);
   } catch (error) {
     const message = (error as Error).message;
     return fail(
@@ -347,6 +384,9 @@ async function getObject(deps: Deps, params: CliData): Promise<string> {
         label: a.label,
         applies: actionApplies(a, tags),
       })),
+      problems: deps.objects
+        .noteLinkProblems(file, values)
+        .map(({ field, problem, fix }) => ({ field, problem, fix })),
     };
     return format === "json"
       ? JSON.stringify(objectJson(view), null, 2)
@@ -433,6 +473,12 @@ async function applyFromCli(
   if (typeof file === "string") return file;
   try {
     const values = fieldValues(type, params, applyObjectFlags(type));
+    const problems = deps.objects.linkProblems(
+      inputFields(type),
+      values,
+      file.path,
+    );
+    refuseWrongTypes(problems);
     const options: ApplyTypeOptions = { values };
     const frontmatter = choice("frontmatter", params.frontmatter, [
       "overwrite",
@@ -456,7 +502,7 @@ async function applyFromCli(
     if (params.open !== undefined) {
       await deps.app.workspace.getLeaf(false).openFile(file);
     }
-    return result.path;
+    return withWarnings(result.path, problems);
   } catch (error) {
     const message = (error as Error).message;
     return fail(

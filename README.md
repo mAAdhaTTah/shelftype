@@ -115,7 +115,9 @@ Each type has its own `shelftype:new:<type>`, `shelftype:apply:<type>` and
 `values.<name>` flag, apart from options such as `open`, so a field can have
 any name. Lists take comma-separated items or a JSON array;
 objects and lists of objects take JSON; links take a note name. The command
-prints the path of the note, or a line starting `Error:`.
+prints the path of the note, or a line starting `Error:`. A link to a note of
+the wrong type is an error. A link to a note that does not exist yet is saved,
+with a line starting `Warning:` after the path.
 
 `shelftype:check` is how to find out why a definition is not doing what it
 should. Each problem gives the file and line, what is wrong, and the fix. In

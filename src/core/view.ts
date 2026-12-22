@@ -12,6 +12,8 @@ export interface ObjectView {
   /** Every field the note's types define, in type order. */
   fields: { name: string; label: string; value: unknown }[];
   actions: { id: string; label: string; applies: boolean }[];
+  /** What is wrong with the note's links, by field. */
+  problems: { field: string; problem: string; fix: string }[];
 }
 
 /** One row of `shelftype:list`. */
@@ -48,6 +50,7 @@ export function objectJson(view: ObjectView): unknown {
     types: view.types,
     fields,
     actions: view.actions,
+    problems: view.problems,
   };
 }
 
@@ -69,6 +72,12 @@ export function objectText(view: ObjectView): string {
     for (const action of view.actions) {
       const note = action.applies ? "" : "\t(would change nothing)";
       lines.push(`  ${action.id}\t${action.label}${note}`);
+    }
+  }
+  if (view.problems.length > 0) {
+    lines.push("", "Problems with links:");
+    for (const p of view.problems) {
+      lines.push(`  ${p.field}\t${p.problem} ${p.fix}`);
     }
   }
   return lines.join("\n");
