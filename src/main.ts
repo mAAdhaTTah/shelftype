@@ -374,13 +374,15 @@ export default class ShelftypePlugin extends Plugin {
     const type = this.typeNamed(typeName);
     const file = this.noteAt(target);
     const { form, ...rest } = options;
+    // Keep apply-on-create off the note until this call settles, so a
+    // failure leaves a new empty note as it was, however fast it fails.
+    using claim = this.objects.claim(file.path);
     const values = this.objects.checkGiven(type, rest.values ?? {});
     const fields = form ? this.formFields(type, form) : [];
     if (fields.length === 0) {
-      return this.objects.applyType(type, file, { ...rest, values });
+      return await this.objects.applyType(type, file, { ...rest, values });
     }
-    const release = this.objects.claim(file.path);
-    return new Promise<ApplyTypeResult>(resolve => {
+    return await new Promise<ApplyTypeResult>(resolve => {
       new FormModal(this.app, this.host, {
         title: type.label,
         submitLabel: "Save",
@@ -392,17 +394,14 @@ export default class ShelftypePlugin extends Plugin {
             if (isEmpty(value)) delete merged[name];
             else merged[name] = value;
           }
-          const result = await this.objects.applyType(type, file, {
-            ...rest,
-            values: merged,
-          });
-          release();
-          resolve(result);
+          resolve(
+            await this.objects.applyType(type, file, {
+              ...rest,
+              values: merged,
+            }),
+          );
         },
-        onCancel: () => {
-          release();
-          resolve({ path: file.path, cancelled: true });
-        },
+        onCancel: () => resolve({ path: file.path, cancelled: true }),
       }).open();
     });
   }

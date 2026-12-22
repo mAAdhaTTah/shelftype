@@ -92,10 +92,17 @@ export interface CreateOptions {
 
 const momentFactory = moment as unknown as MomentFactory;
 
+// Obsidian installers before Electron 35 (the 1.9 installers of mid-2025)
+// have no Symbol.dispose. A higher minAppVersion can't exclude them: it checks
+// the app, which updates itself, while Electron only changes when the user
+// downloads a new installer. Fill in the symbol esbuild's lowered `using`
+// falls back to, so claims still dispose there.
+(Symbol as { dispose?: symbol }).dispose ??= Symbol.for("Symbol.dispose");
+
 /** Everything Shelftype does to notes: resolve their types, create, apply. */
 export class ObjectService {
-  /** Paths being written by `create`, which apply-on-create must skip. */
-  private creating = new Set<string>();
+  /** Paths apply-on-create leaves alone, with how many claims hold each. */
+  private creating = new Map<string, number>();
 
   constructor(
     private app: App,
@@ -353,13 +360,10 @@ export class ObjectService {
       options.content,
     );
     await this.ensureFolder(path);
-    this.creating.add(path);
     let file: TFile;
-    try {
+    {
+      using claim = this.claim(path);
       file = await this.app.vault.create(path, content);
-    } finally {
-      // Hold the mark past the create event's delayed look at the file.
-      window.setTimeout(() => this.creating.delete(path), 2000);
     }
     await this.afterWrite(type, file, content, related);
     return file;
@@ -396,24 +400,39 @@ export class ObjectService {
 
   /**
    * Keep apply-on-create off a note while something else fills it in, such
-   * as a form open on it. Returns the release.
+   * as a form open on it. Hold it with `using`. Claims nest: the path stays
+   * claimed until every claim on it is disposed, and for 2 s after, past the
+   * create event's delayed look at the file.
    */
-  claim(path: string): () => void {
-    this.creating.add(path);
-    return () => window.setTimeout(() => this.creating.delete(path), 2000);
+  claim(path: string): Disposable {
+    this.creating.set(path, (this.creating.get(path) ?? 0) + 1);
+    let released = false;
+    return {
+      [Symbol.dispose]: () => {
+        if (released) return;
+        released = true;
+        window.setTimeout(() => {
+          const count = (this.creating.get(path) ?? 1) - 1;
+          if (count > 0) this.creating.set(path, count);
+          else this.creating.delete(path);
+        }, 2000);
+      },
+    };
   }
 
   /**
    * Give a note that already exists a type: values, defaults and tags in its
    * frontmatter, the body template, and the type's folder and name. Every
    * check runs before anything is written, so a failure leaves the note as
-   * it was.
+   * it was: the note is claimed until the call settles, so apply-on-create
+   * cannot fill a new empty note behind a failed call.
    */
   async applyType(
     type: TypeDef,
     file: TFile,
     options: ApplyTypeOptions = {},
   ): Promise<ApplyTypeResult> {
+    using claim = this.claim(file.path);
     const overwrite = (options.frontmatter ?? "overwrite") === "overwrite";
     const addBody = (options.body ?? "template") === "template";
     const location = options.location ?? (isCreatable(type) ? "move" : "keep");

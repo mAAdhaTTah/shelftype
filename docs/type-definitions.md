@@ -254,7 +254,8 @@ check, including whether the new name is free, runs before anything is
 written: on a failure the promise rejects and the note is left as it was.
 With a form, a failure shows in the form instead, so it can be fixed and
 saved again; cancelling resolves with `cancelled: true` and changes nothing.
-While the form is open, applying a type to new notes leaves the note alone.
+Until the call settles, form open or not, applying a type to new notes leaves
+the note alone.
 
 The CLI does the same without a form:
 `obsidian shelftype:apply:<type> path=<note> values.title=…`, with the options

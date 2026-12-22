@@ -20,7 +20,12 @@ export default defineConfig([
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": [
         "error",
-        { args: "none", varsIgnorePattern: "^_", ignoreRestSiblings: true },
+        {
+          args: "none",
+          varsIgnorePattern: "^_",
+          ignoreRestSiblings: true,
+          ignoreUsingDeclarations: true,
+        },
       ],
     },
   },
