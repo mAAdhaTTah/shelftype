@@ -21,11 +21,13 @@ describe("Type definition lifecycle", () => {
       );
     }, gadget);
     await waitFor("the gadget command to register", () =>
-      obReadOnly("help", "shelftype:new:gadget").includes("name=<text>"),
+      obReadOnly("help", "shelftype:new:gadget").includes("field.name=<text>"),
     );
     expect
       .soft(
-        obReadOnly("help", "shelftype:new:gadget").includes("name=<text>") &&
+        obReadOnly("help", "shelftype:new:gadget").includes(
+          "field.name=<text>",
+        ) &&
           evaluate(({ app }) => {
             return !!app.commands.commands["shelftype:new-gadget"];
           }),
@@ -45,11 +47,15 @@ describe("Type definition lifecycle", () => {
       );
     }, gadget);
     await waitFor("the weight flag to register", () =>
-      obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
+      obReadOnly("help", "shelftype:new:gadget").includes(
+        "field.weight=<number>",
+      ),
     );
     expect
       .soft(
-        obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
+        obReadOnly("help", "shelftype:new:gadget").includes(
+          "field.weight=<number>",
+        ),
         "editing type.md changes the command's flags" +
           ": " +
           JSON.stringify(obReadOnly("help", "shelftype:new:gadget")),
@@ -58,7 +64,7 @@ describe("Type definition lifecycle", () => {
     expect
       .soft(
         [
-          ob("shelftype:new:gadget", "name=Widget", "weight=2.5"),
+          ob("shelftype:new:gadget", "field.name=Widget", "field.weight=2.5"),
           frontmatter("objects/gadgets/Widget.md"),
         ],
         "the changed type creates objects with the new field",
@@ -78,7 +84,7 @@ describe("Type definition lifecycle", () => {
         );
       }),
     );
-    ob("shelftype:new:gadget", "name=Gizmo");
+    ob("shelftype:new:gadget", "field.name=Gizmo");
     expect
       .soft(
         body("objects/gadgets/Gizmo.md").trim(),
@@ -205,11 +211,11 @@ describe("Type authoring", () => {
         ],
       ]);
     await waitFor("the book command to register", () =>
-      obReadOnly("help", "shelftype:new:book").includes("author=<text>"),
+      obReadOnly("help", "shelftype:new:book").includes("field.author=<text>"),
     );
     expect
       .soft(
-        ob("shelftype:new:book", "author=Ada", "title=Notes"),
+        ob("shelftype:new:book", "field.author=Ada", "field.title=Notes"),
         "and it creates objects straight away",
       )
       .toEqual("objects/books/Ada - Notes.md");

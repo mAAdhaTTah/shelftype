@@ -5,6 +5,8 @@
  *   obsidian shelftype:types           list the types
  *   obsidian shelftype:describe        one type in full
  *   obsidian shelftype:new:<type>      create an object, every field a flag
+ *                                      (field.<name>, apart from the options)
+ *   obsidian shelftype:apply:<type>    give an existing note the type
  *   obsidian shelftype:new-type        start a new type definition
  *   obsidian shelftype:check           problems in the type definitions
  *   obsidian shelftype:docs            the type-definition format
@@ -15,16 +17,20 @@
  */
 import type { App, CliData, CliFlags, Plugin, TFile } from "obsidian";
 import {
+  applyObjectDescription,
+  applyObjectFlags,
   describeTypeJson,
   describeTypeText,
+  fieldFlag,
   newObjectDescription,
   newObjectFlags,
+  type FlagSpec,
 } from "./core/describe";
 import { inputFields, isCreatable, type TypeDef } from "./core/schema";
 import typeDefinitionDocs from "../docs/type-definitions.md";
 import { checkReport, type NewTypeOptions } from "./core/problems";
 import { parseValue, ValueError } from "./core/values";
-import type { ObjectService } from "./objects";
+import type { ApplyTypeOptions, ObjectService } from "./objects";
 import { unregisterCliHandler } from "./internals";
 import type { TypeRegistry } from "./registry";
 
@@ -44,7 +50,8 @@ function overview(deps: Deps): string {
     "Commands:",
     "  shelftype:types                 List the types (format=json for full schemas)",
     "  shelftype:describe type=<name>  Show a type's fields, value formats and an example",
-    "  shelftype:new:<type>            Create an object; each field is a flag",
+    "  shelftype:new:<type>            Create an object; each field is a field.<name> flag",
+    "  shelftype:apply:<type> path=<note>  Give an existing note a type; fields as for new",
     "  shelftype:new-type name=<name>  Start a new type: writes a starter type.md",
     "  shelftype:check                 Report problems in the type definitions",
     "  shelftype:docs                  Print the type-definition format",
@@ -118,13 +125,7 @@ async function createFromCli(
     );
   }
   try {
-    const values: Record<string, unknown> = {};
-    for (const field of inputFields(type)) {
-      const raw = params[field.name];
-      if (raw === undefined) continue;
-      if (type.periodic && field.name === "date") continue;
-      values[field.name] = parseValue(field, raw);
-    }
+    const values = fieldValues(type, params, newObjectFlags(type));
     const options: { date?: string; content?: string } = {};
     if (type.periodic && params.date !== undefined) options.date = params.date;
     if (params.content !== undefined) options.content = params.content;
@@ -138,6 +139,106 @@ async function createFromCli(
     return fail(
       error instanceof ValueError
         ? `${message}\nRun shelftype:describe type=${typeName} for every field's format and an example.`
+        : message,
+    );
+  }
+}
+
+/**
+ * Field values from a command's `field.<name>` flags. A flag the command
+ * does not have is an error, so a field given by its bare name is not
+ * silently dropped.
+ */
+function fieldValues(
+  type: TypeDef,
+  params: CliData,
+  flags: Record<string, FlagSpec>,
+): Record<string, unknown> {
+  const unknown = Object.keys(params).filter(key => !(key in flags));
+  if (unknown.length > 0) {
+    const names = new Set(inputFields(type).map(f => f.name));
+    throw new ValueError(
+      unknown
+        .map(key =>
+          names.has(key)
+            ? `${key}: fields are given as field.<name> flags. Write ${fieldFlag(key)}=… instead.`
+            : `${key}: not a flag of this command.`,
+        )
+        .join("\n"),
+    );
+  }
+  const values: Record<string, unknown> = {};
+  for (const field of inputFields(type)) {
+    const flag = fieldFlag(field.name);
+    const raw = params[flag];
+    if (raw !== undefined && flag in flags) {
+      values[field.name] = parseValue(field, raw);
+    }
+  }
+  return values;
+}
+
+/** One of an option flag's values, or an error naming them. */
+function choice<T extends string>(
+  name: string,
+  raw: string | undefined,
+  allowed: readonly T[],
+): T | undefined {
+  if (raw === undefined) return undefined;
+  if ((allowed as readonly string[]).includes(raw)) return raw as T;
+  throw new ValueError(
+    `${name}: expected one of ${allowed.join(", ")}, got "${raw}".`,
+  );
+}
+
+async function applyFromCli(
+  deps: Deps,
+  typeName: string,
+  params: CliData,
+): Promise<string> {
+  const type = deps.registry.get(typeName);
+  if (!type) {
+    return fail(
+      `the type "${typeName}" is no longer defined: its definition was removed or stopped loading. Run shelftype:check to see why, and shelftype:types for the types there are.`,
+    );
+  }
+  const path = params.path;
+  if (path === undefined || path === "true") {
+    return fail("path: give the note, as path=<vault path to the note>.");
+  }
+  const file = deps.app.vault.getFileByPath(path.replace(/^\/+/, ""));
+  if (!file) return fail(`path: there is no note at ${path}.`);
+  try {
+    const values = fieldValues(type, params, applyObjectFlags(type));
+    const options: ApplyTypeOptions = { values };
+    const frontmatter = choice("frontmatter", params.frontmatter, [
+      "overwrite",
+      "fill-empty",
+    ] as const);
+    const body = choice("body", params.body, ["template", "keep"] as const);
+    const location = choice("location", params.location, [
+      "move",
+      "rename",
+      "keep",
+    ] as const);
+    const templater = choice("templater", params.templater, [
+      "true",
+      "false",
+    ] as const);
+    if (frontmatter) options.frontmatter = frontmatter;
+    if (body) options.body = body;
+    if (location) options.location = location;
+    if (templater) options.templater = templater === "true";
+    const result = await deps.objects.applyType(type, file, options);
+    if (params.open !== undefined) {
+      await deps.app.workspace.getLeaf(false).openFile(file);
+    }
+    return result.path;
+  } catch (error) {
+    const message = (error as Error).message;
+    return fail(
+      error instanceof ValueError
+        ? `${message}\nRun shelftype:describe type=${typeName} for every field's format.`
         : message,
     );
   }
@@ -258,44 +359,56 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
     null,
     () => typeDefinitionDocs,
   );
-  // One `new` command per creatable type, kept in step with the definitions.
+  // One `new` command per creatable type and one `apply` command per type,
+  // kept in step with the definitions.
+  const commands = [
+    {
+      prefix: "shelftype:new:",
+      wants: isCreatable,
+      describe: newObjectDescription,
+      flags: newObjectFlags,
+      run: createFromCli,
+    },
+    {
+      prefix: "shelftype:apply:",
+      wants: () => true,
+      describe: applyObjectDescription,
+      flags: applyObjectFlags,
+      run: applyFromCli,
+    },
+  ];
+  // What `obsidian help` shows for a command; a change means re-register.
   const registered = new Map<
     string,
     { signature: string; handler: (params: CliData) => Promise<string> }
   >();
   const sync = () => {
-    const wanted = new Map(
-      deps.registry
-        .all()
-        .filter(isCreatable)
-        .map(type => [type.name, type]),
-    );
-    for (const [name, entry] of registered) {
-      const type = wanted.get(name);
-      const signature = type ? commandSignature(type) : "";
-      if (signature === entry.signature) continue;
-      if (
-        unregisterCliHandler(deps.app, `shelftype:new:${name}`, entry.handler)
-      ) {
-        registered.delete(name);
-      }
-    }
-    for (const [name, type] of wanted) {
-      if (registered.has(name)) continue;
-      const handler = (params: CliData) => createFromCli(deps, name, params);
-      register(
-        `shelftype:new:${name}`,
-        newObjectDescription(type),
-        newObjectFlags(type),
-        handler,
+    for (const command of commands) {
+      const signature = (type: TypeDef) =>
+        JSON.stringify([command.describe(type), command.flags(type)]);
+      const wanted = new Map(
+        deps.registry
+          .all()
+          .filter(command.wants)
+          .map(type => [type.name, type]),
       );
-      registered.set(name, { signature: commandSignature(type), handler });
+      for (const [id, entry] of registered) {
+        if (!id.startsWith(command.prefix)) continue;
+        const type = wanted.get(id.slice(command.prefix.length));
+        if (type && signature(type) === entry.signature) continue;
+        if (unregisterCliHandler(deps.app, id, entry.handler)) {
+          registered.delete(id);
+        }
+      }
+      for (const [name, type] of wanted) {
+        const id = `${command.prefix}${name}`;
+        if (registered.has(id)) continue;
+        const handler = (params: CliData) => command.run(deps, name, params);
+        register(id, command.describe(type), command.flags(type), handler);
+        registered.set(id, { signature: signature(type), handler });
+      }
     }
   };
   sync();
   plugin.registerEvent(deps.registry.on("change", sync));
 }
-
-/** What `obsidian help` shows for a type's command; a change means re-register. */
-const commandSignature = (type: TypeDef): string =>
-  JSON.stringify([newObjectDescription(type), newObjectFlags(type)]);

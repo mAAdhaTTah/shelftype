@@ -3,9 +3,11 @@ import { parse } from "yaml";
 import { parseTypeDefinition, type FieldDef } from "../src/core/schema";
 import {
   buildFrontmatter,
+  inTypeOrder,
   parseValue,
   valueHint,
   ValueError,
+  withTags,
 } from "../src/core/values";
 
 const field = (extra: Partial<FieldDef>): FieldDef => ({
@@ -122,6 +124,45 @@ describe("buildFrontmatter", () => {
       "a",
       "tags",
       "b",
+    ]);
+  });
+});
+
+describe("withTags", () => {
+  it("adds missing tags to a list, a string or nothing, without #", () => {
+    expect(withTags(["#inbox", "person"], ["inbox", "web"])).toEqual([
+      "inbox",
+      "person",
+      "web",
+    ]);
+    expect(withTags("a, #b", ["c"])).toEqual(["a", "b", "c"]);
+    expect(withTags(undefined, ["interaction"])).toEqual(["interaction"]);
+  });
+});
+
+describe("inTypeOrder", () => {
+  const type = parseTypeDefinition(
+    `---\nfields: [date, title, { name: tags, type: tags }, venue]\n---`,
+    "interaction",
+    parse,
+  ).type!;
+
+  it("lays out a note's keys in field order when all are the type's", () => {
+    const out = inTypeOrder(type, {
+      venue: "zoom",
+      tags: ["interaction"],
+      title: "T",
+      date: "2026-12-21",
+    });
+    expect(Object.keys(out)).toEqual(["date", "title", "tags", "venue"]);
+  });
+
+  it("keeps the order of a note with keys of its own", () => {
+    const note = { first_name: "Ada", tags: ["person"], title: "T" };
+    expect(Object.keys(inTypeOrder(type, note))).toEqual([
+      "first_name",
+      "tags",
+      "title",
     ]);
   });
 });

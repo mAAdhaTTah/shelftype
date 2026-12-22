@@ -63,7 +63,7 @@ From that folder you get:
 
 - A **New interaction** command that opens a form and creates the note at
   `objects/interactions/<date> <title>.md`, tagged `inbox` and `interaction`.
-- `obsidian shelftype:new:interaction title=... participants=...`, which does
+- `obsidian shelftype:new:interaction field.title=... field.participants=...`, which does
   the same with no form.
 - A fields panel on every interaction, where the note's properties sit, in
   reading view and in the editor: the same form, filled in, saving as you
@@ -94,15 +94,18 @@ obsidian shelftype                        # what Shelftype is, and the types
 obsidian shelftype:types                  # the types, their folders and fields
 obsidian shelftype:types format=json      # every type's full schema
 obsidian shelftype:describe type=person   # one type, with an example command
-obsidian shelftype:new:person first_name=Ada last_name=Lovelace \
-  emails=ada@example.com,countess@example.com
+obsidian shelftype:new:person field.first_name=Ada field.last_name=Lovelace \
+  field.emails=ada@example.com,countess@example.com
+obsidian shelftype:apply:interaction path=Inbox/Call.md field.title=Call  # type a note
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
 obsidian shelftype:docs                   # the type-definition format
 ```
 
-Each type has its own `shelftype:new:<type>` command, so `obsidian help` shows
-that type's real flags. Lists take comma-separated items or a JSON array;
+Each type has its own `shelftype:new:<type>` and `shelftype:apply:<type>`
+commands, so `obsidian help` shows that type's real flags. Each field is a
+`field.<name>` flag, apart from options such as `open`, so a field can have
+any name. Lists take comma-separated items or a JSON array;
 objects and lists of objects take JSON; links take a note name. The command
 prints the path of the new note, or a line starting `Error:`.
 
@@ -121,6 +124,11 @@ should. Each problem gives the file and line, what is wrong, and the fix.
   tags in place.
 - **Dataview** and similar query blocks work inside a header or footer, and
   see the note they are shown on as the current note.
+- **Other plugins and scripts** type a note they created with
+  `app.plugins.plugins.shelftype.api.applyType(file, type, options)`. The
+  Google Calendar plugin's event-note template can pass the event's values
+  this way, optionally opening the type's form for the rest. See
+  [Typing a note that already exists](docs/type-definitions.md#typing-a-note-that-already-exists).
 
 ## Installing it into a vault
 

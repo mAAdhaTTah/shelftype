@@ -1,8 +1,10 @@
 import {
   App,
+  getFrontMatterInfo,
   normalizePath,
   Notice,
   parseFrontMatterTags,
+  parseYaml,
   stringifyYaml,
   TFile,
   TFolder,
@@ -29,12 +31,18 @@ import {
 } from "./core/template";
 import {
   buildFrontmatter,
+  inTypeOrder,
   isEmpty,
   normalizeValue,
   toLink,
   ValueError,
+  withTags,
 } from "./core/values";
-import { periodicNotesSettings, templaterOverwrite } from "./internals";
+import {
+  periodicNotesSettings,
+  templaterBusy,
+  templaterOverwrite,
+} from "./internals";
 import type { TypeRegistry } from "./registry";
 
 // The app's moment. Obsidian's typed export of it is not callable under
@@ -44,11 +52,35 @@ type Moment = ReturnType<typeof window.moment>;
 type Values = Record<string, unknown>;
 
 export class ObjectExistsError extends Error {
-  constructor(readonly path: string) {
+  constructor(
+    readonly path: string,
+    outcome = "so nothing was created",
+  ) {
     super(
-      `A note already exists at ${path}, so nothing was created. Change the values that make up its name, or edit that note instead.`,
+      `A note already exists at ${path}, ${outcome}. Change the values that make up its name, or edit that note instead.`,
     );
   }
+}
+
+/** How `applyType` treats a note that already exists. See the API docs. */
+export interface ApplyTypeOptions {
+  /** Field values, with the JSON shape the frontmatter takes. */
+  values?: Values;
+  /** "overwrite": given values replace existing keys. "fill-empty": they only fill empty keys. */
+  frontmatter?: "overwrite" | "fill-empty";
+  /** "template": add the type's body template when the body is empty. */
+  body?: "template" | "keep";
+  /** "move": the type's folder and filename. "rename": the filename only. */
+  location?: "move" | "rename" | "keep";
+  /** Run Templater tags in the body template that was added. */
+  templater?: boolean;
+}
+
+export interface ApplyTypeResult {
+  /** Where the note is now. */
+  path: string;
+  /** Set when a form was shown and cancelled: the note was left untouched. */
+  cancelled?: true;
 }
 
 export interface CreateOptions {
@@ -362,6 +394,191 @@ export class ObjectService {
     return applied;
   }
 
+  /**
+   * Keep apply-on-create off a note while something else fills it in, such
+   * as a form open on it. Returns the release.
+   */
+  claim(path: string): () => void {
+    this.creating.add(path);
+    return () => window.setTimeout(() => this.creating.delete(path), 2000);
+  }
+
+  /**
+   * Give a note that already exists a type: values, defaults and tags in its
+   * frontmatter, the body template, and the type's folder and name. Every
+   * check runs before anything is written, so a failure leaves the note as
+   * it was.
+   */
+  async applyType(
+    type: TypeDef,
+    file: TFile,
+    options: ApplyTypeOptions = {},
+  ): Promise<ApplyTypeResult> {
+    const overwrite = (options.frontmatter ?? "overwrite") === "overwrite";
+    const addBody = (options.body ?? "template") === "template";
+    const location = options.location ?? (isCreatable(type) ? "move" : "keep");
+    const templater = options.templater ?? true;
+    if (location !== "keep" && !isCreatable(type)) {
+      throw new ValueError(
+        `location: the type "${type.name}" has no "filename", so it cannot name or place a note: it is a mixin. Use location "keep".`,
+      );
+    }
+    const given = this.checkGiven(type, options.values ?? {});
+    const existing = this.frontmatterOf(await this.app.vault.read(file), file);
+
+    let date = moment();
+    let format = "";
+    if (type.periodic) {
+      format = this.formatOf({ ...type, periodic: type.periodic });
+      date = this.periodOf(type, file, given, existing, format);
+    }
+
+    // The values the note ends up with: given ones win over what it has
+    // unless only empty keys are filled; defaults fill what is still empty.
+    const base: Values = {};
+    for (const field of inputFields(type)) {
+      const have = existing[field.name];
+      const want = given[field.name];
+      const value =
+        isEmpty(want) || (!overwrite && !isEmpty(have)) ? have : want;
+      if (!isEmpty(value)) base[field.name] = value;
+    }
+
+    let target = file.path;
+    if (location !== "keep") {
+      let name: string;
+      if (type.periodic) {
+        name = date.format(format);
+      } else {
+        const first = this.withDefaults(type, base, date);
+        name = fillFilename(type.filename, this.context(type, first, date));
+        if (name === "") {
+          throw new ValueError(
+            `The note's name came out empty from the filename pattern "${type.filename}". Give a value for the fields the pattern uses.`,
+          );
+        }
+      }
+      const folder =
+        location === "move"
+          ? this.folderOf(type)
+          : (file.parent?.path ?? "").replace(/^\/$/, "");
+      target = normalizePath(
+        folder === "" ? `${name}.md` : `${folder}/${name}.md`,
+      );
+    }
+    const title =
+      target.split("/").pop()?.replace(/\.md$/, "") ?? file.basename;
+    const values = this.withDefaults(type, base, date, title);
+    this.checkRequired(type, values);
+    if (target !== file.path && this.app.vault.getAbstractFileByPath(target)) {
+      throw new ObjectExistsError(target, "so nothing was changed");
+    }
+
+    const related = this.relations(type, target, date);
+    const ctx = this.context(type, values, date, title);
+    let added = "";
+    await this.app.vault.process(file, current => {
+      // Merge into the note as it is now: apply-on-create may have written
+      // its defaults since it was read.
+      const info = getFrontMatterInfo(current);
+      const frontmatter = info.exists ? this.frontmatterOf(current, file) : {};
+      const set = (name: string, value: unknown, force: boolean) => {
+        if (!isEmpty(value) && (force || isEmpty(frontmatter[name]))) {
+          frontmatter[name] = value;
+        }
+      };
+      for (const field of inputFields(type)) {
+        set(field.name, values[field.name], overwrite && field.name in given);
+      }
+      for (const [name, value] of Object.entries(related.values)) {
+        set(name, value, false);
+      }
+      frontmatter.tags = withTags(frontmatter.tags, [...type.tags, type.tag]);
+
+      let body = info.exists ? current.slice(info.contentStart) : current;
+      if (addBody && body.trim() === "" && type.template !== "") {
+        added = fillPlaceholders(type.template, ctx);
+        body = `\n${added}\n`;
+      }
+      return `---\n${stringifyYaml(inTypeOrder(type, frontmatter))}---\n${body}`;
+    });
+
+    if (target !== file.path) {
+      await this.ensureFolder(target);
+      await this.app.fileManager.renameFile(file, target);
+    }
+    await this.afterWrite(type, file, templater ? added : "", related);
+    return { path: file.path };
+  }
+
+  /** Check given values against the type's fields and tidy them. */
+  checkGiven(type: TypeDef, given: Values): Values {
+    const inputs = inputFields(type);
+    const out: Values = {};
+    for (const [name, value] of Object.entries(given)) {
+      const field = inputs.find(f => f.name === name);
+      if (!field) {
+        const computed = type.fields.some(f => f.name === name);
+        throw new ValueError(
+          computed
+            ? `${name}: Shelftype fills this field itself, so it cannot be given.`
+            : `${name}: the type "${type.name}" has no such field. Its fields are: ${inputs.map(f => f.name).join(", ") || "(none)"}.`,
+        );
+      }
+      const normalized = normalizeValue(field, value);
+      if (!isEmpty(normalized)) out[name] = normalized;
+    }
+    return out;
+  }
+
+  /** A note's frontmatter as an object; empty when it has none. */
+  private frontmatterOf(content: string, file: TFile): Values {
+    const info = getFrontMatterInfo(content);
+    if (!info.exists) return {};
+    let parsed: unknown;
+    try {
+      parsed = parseYaml(info.frontmatter);
+    } catch (error) {
+      throw new ValueError(
+        `${file.path}: its frontmatter is not valid YAML (${(error as Error).message}), so nothing was changed. Fix the frontmatter first.`,
+      );
+    }
+    if (parsed === null || parsed === undefined) return {};
+    if (typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new ValueError(
+        `${file.path}: its frontmatter is not a set of keys, so nothing was changed. Fix the frontmatter first.`,
+      );
+    }
+    return parsed as Values;
+  }
+
+  /** The period a note belongs to: a given date, its date, or its name. */
+  private periodOf(
+    type: TypeDef,
+    file: TFile,
+    given: Values,
+    existing: Values,
+    format: string,
+  ): Moment {
+    const periodic = type.periodic!;
+    const folder = this.folderOf(type);
+    const named =
+      folder === "" || file.path.startsWith(`${folder}/`)
+        ? moment(this.periodicName(type, file), format, true)
+        : undefined;
+    for (const candidate of [given.date, existing.date]) {
+      if (typeof candidate !== "string") continue;
+      const date = moment(candidate, "YYYY-MM-DD", true);
+      if (date.isValid()) {
+        return date.startOf(PERIODS[periodic].unit as "day");
+      }
+    }
+    if (named?.isValid()) return named;
+    throw new ValueError(
+      `date: ${file.basename} is not named for a ${periodic} period. Give a date in the period as YYYY-MM-DD.`,
+    );
+  }
+
   /** Called for every new file. Applies a type to an empty note in its folder. */
   async onFileCreated(file: TFile): Promise<void> {
     if (file.extension !== "md" || this.registry.owns(file)) return;
@@ -406,6 +623,17 @@ export class ObjectService {
 
   /** Hand the file to Templater, after Shelftype's own values are fixed. */
   private async runTemplater(file: TFile): Promise<void> {
+    // A note filled from inside a Templater run, as a calendar plugin's
+    // template does: that run awaits this one, so waiting for it here would
+    // never end. Run once it has finished instead.
+    const busy = templaterBusy(this.app);
+    if (busy) {
+      void busy.then(async () => {
+        await sleep(100);
+        await this.runTemplater(file);
+      });
+      return;
+    }
     const overwrite = templaterOverwrite(this.app);
     if (!overwrite) {
       new Notice(
@@ -455,28 +683,17 @@ export class ObjectService {
   }
 
   /**
-   * Add a type to a note that already exists: its tag and the defaults of
-   * its fields. The note keeps its path and body, which belong to its
-   * primary type.
+   * Add a type to a note that already exists: its tags and the defaults of
+   * its fields. The note keeps its path, body and values, which belong to
+   * its primary type.
    */
   async addType(type: TypeDef, file: TFile): Promise<void> {
-    const defaults = this.withDefaults(type, {}, moment(), file.basename);
-    await this.app.fileManager.processFrontMatter(
-      file,
-      (frontmatter: Record<string, unknown>) => {
-        const raw = frontmatter.tags;
-        const tags = (
-          Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []
-        ).map(t => String(t as string));
-        if (!tags.some(t => t.replace(/^#/, "") === type.tag)) {
-          tags.push(type.tag);
-        }
-        frontmatter.tags = tags;
-        for (const [name, value] of Object.entries(defaults)) {
-          if (isEmpty(frontmatter[name])) frontmatter[name] = value;
-        }
-      },
-    );
+    await this.applyType(type, file, {
+      frontmatter: "fill-empty",
+      body: "keep",
+      location: "keep",
+      templater: false,
+    });
   }
 
   private async ensureFolder(path: string): Promise<void> {

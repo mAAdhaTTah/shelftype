@@ -2,7 +2,12 @@
  * What the CLI says about types. Pure, so the wording is unit-tested and an
  * agent's view of a type cannot drift from the schema.
  */
-import { inputFields, type FieldDef, type TypeDef } from "./schema";
+import {
+  inputFields,
+  isCreatable,
+  type FieldDef,
+  type TypeDef,
+} from "./schema";
 import { valueHint } from "./values";
 
 export interface FlagSpec {
@@ -23,7 +28,19 @@ const fieldSummary = (field: FieldDef): string => {
     : `${field.label} (${kind})`;
 };
 
-/** The flags of `shelftype:new:<type>`. */
+/** A field's CLI flag: `field.<name>`, so it never meets an option's name. */
+export const fieldFlag = (name: string) => `field.${name}`;
+
+/** A field's flag spec. `required` only where the command insists on it. */
+function fieldFlagSpec(field: FieldDef, required: boolean): FlagSpec {
+  const flag: FlagSpec = { description: fieldSummary(field) };
+  // A boolean is a bare flag; everything else takes a value.
+  if (field.type !== "boolean") flag.value = `<${valueHint(field)}>`;
+  if (required) flag.required = true;
+  return flag;
+}
+
+/** The flags of `shelftype:new:<type>`: options, then `field.<name>` ones. */
 export function newObjectFlags(type: TypeDef): Record<string, FlagSpec> {
   const flags: Record<string, FlagSpec> = {};
   if (type.periodic) {
@@ -32,24 +49,66 @@ export function newObjectFlags(type: TypeDef): Record<string, FlagSpec> {
       description: `Any date in the ${type.label.toLowerCase()} note's period (default: today)`,
     };
   }
-  for (const field of inputFields(type)) {
-    if (type.periodic && field.name === "date") continue;
-    const flag: FlagSpec = { description: fieldSummary(field) };
-    // A boolean is a bare flag; everything else takes a value.
-    if (field.type !== "boolean") flag.value = `<${valueHint(field)}>`;
-    // A required field with a default need not be given.
-    if (field.required && field.default === undefined) flag.required = true;
-    flags[field.name] = flag;
-  }
-  for (const reserved of ["content", "open"]) {
-    if (reserved in flags) delete flags[reserved];
-  }
   flags.content = {
     value: "<markdown>",
     description: "Text to add after the type's body template",
   };
   flags.open = { description: "Open the new note in Obsidian" };
+  for (const field of inputFields(type)) {
+    if (type.periodic && field.name === "date") continue;
+    // A required field with a default need not be given.
+    flags[fieldFlag(field.name)] = fieldFlagSpec(
+      field,
+      field.required && field.default === undefined,
+    );
+  }
   return flags;
+}
+
+/** The flags of `shelftype:apply:<type>`: options, then `field.<name>` ones. */
+export function applyObjectFlags(type: TypeDef): Record<string, FlagSpec> {
+  const flags: Record<string, FlagSpec> = {
+    path: {
+      value: "<path>",
+      description: "The note to give the type, as a vault path",
+      required: true,
+    },
+    frontmatter: {
+      value: "<overwrite|fill-empty>",
+      description:
+        "overwrite (default): given values replace the note's. fill-empty: they only fill empty keys",
+    },
+    body: {
+      value: "<template|keep>",
+      description:
+        "template (default): add the type's body template if the note's body is empty. keep: leave the body alone",
+    },
+    location: isCreatable(type)
+      ? {
+          value: "<move|rename|keep>",
+          description:
+            "move (default): into the type's folder, named by its filename pattern. rename: name it, in place. keep: leave it where it is",
+        }
+      : {
+          value: "<keep>",
+          description: "keep (default): a mixin has no folder or filename",
+        },
+    templater: {
+      value: "<true|false>",
+      description:
+        "Run Templater tags in the body template it adds (default: true)",
+    },
+    open: { description: "Open the note in Obsidian" },
+  };
+  // Values merge into a note that may have them, so none is required.
+  for (const field of inputFields(type)) {
+    flags[fieldFlag(field.name)] = fieldFlagSpec(field, false);
+  }
+  return flags;
+}
+
+export function applyObjectDescription(type: TypeDef): string {
+  return `Give an existing note the ${type.label.toLowerCase()} type: values, tags, body template, folder and name, with no form. Prints the note's path`;
 }
 
 export function newObjectDescription(type: TypeDef): string {
@@ -97,7 +156,9 @@ export function exampleCommand(type: TypeDef): string {
   );
   const shown = fields.filter(f => f.required || type.form.includes(f.name));
   const parts = (shown.length > 0 ? shown : fields.slice(0, 2)).map(f =>
-    f.type === "boolean" ? f.name : `${f.name}=${exampleValue(f)}`,
+    f.type === "boolean"
+      ? fieldFlag(f.name)
+      : `${fieldFlag(f.name)}=${exampleValue(f)}`,
   );
   if (type.periodic) parts.unshift("date=2026-01-31");
   return [`obsidian shelftype:new:${type.name}`, ...parts].join(" ");
@@ -145,6 +206,7 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
       command: `shelftype:new:${type.name}`,
       example: exampleCommand(type),
     },
+    apply: { command: `shelftype:apply:${type.name}` },
   };
 }
 
@@ -189,7 +251,10 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push("Create one:");
   lines.push(`  ${exampleCommand(type)}`);
   lines.push(
-    "Lists take comma-separated items or a JSON array; lists of objects and objects take JSON. Links take a note name.",
+    `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus field.<name> flags.`,
+  );
+  lines.push(
+    "Each field is a field.<name> flag. Lists take comma-separated items or a JSON array; lists of objects and objects take JSON. Links take a note name.",
   );
   return lines.join("\n");
 }
