@@ -92,6 +92,10 @@ export interface CreateOptions {
 
 const momentFactory = moment as unknown as MomentFactory;
 
+// Older Obsidian installers ship an Electron without Symbol.dispose. Use the
+// symbol esbuild's lowered `using` falls back to, so claims still dispose.
+(Symbol as { dispose?: symbol }).dispose ??= Symbol.for("Symbol.dispose");
+
 /** Everything Shelftype does to notes: resolve their types, create, apply. */
 export class ObjectService {
   /** Paths apply-on-create leaves alone, with how many claims hold each. */
@@ -353,12 +357,10 @@ export class ObjectService {
       options.content,
     );
     await this.ensureFolder(path);
-    const release = this.claim(path);
     let file: TFile;
-    try {
+    {
+      using _claim = this.claim(path);
       file = await this.app.vault.create(path, content);
-    } finally {
-      release();
     }
     await this.afterWrite(type, file, content, related);
     return file;
@@ -395,21 +397,23 @@ export class ObjectService {
 
   /**
    * Keep apply-on-create off a note while something else fills it in, such
-   * as a form open on it. Returns the release. Claims nest: the path stays
-   * claimed until every claim on it is released, and for 2 s after, past
-   * the create event's delayed look at the file.
+   * as a form open on it. Hold it with `using`. Claims nest: the path stays
+   * claimed until every claim on it is disposed, and for 2 s after, past the
+   * create event's delayed look at the file.
    */
-  claim(path: string): () => void {
+  claim(path: string): Disposable {
     this.creating.set(path, (this.creating.get(path) ?? 0) + 1);
     let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      window.setTimeout(() => {
-        const count = (this.creating.get(path) ?? 1) - 1;
-        if (count > 0) this.creating.set(path, count);
-        else this.creating.delete(path);
-      }, 2000);
+    return {
+      [Symbol.dispose]: () => {
+        if (released) return;
+        released = true;
+        window.setTimeout(() => {
+          const count = (this.creating.get(path) ?? 1) - 1;
+          if (count > 0) this.creating.set(path, count);
+          else this.creating.delete(path);
+        }, 2000);
+      },
     };
   }
 
@@ -425,19 +429,7 @@ export class ObjectService {
     file: TFile,
     options: ApplyTypeOptions = {},
   ): Promise<ApplyTypeResult> {
-    const release = this.claim(file.path);
-    try {
-      return await this.writeType(type, file, options);
-    } finally {
-      release();
-    }
-  }
-
-  private async writeType(
-    type: TypeDef,
-    file: TFile,
-    options: ApplyTypeOptions,
-  ): Promise<ApplyTypeResult> {
+    using _claim = this.claim(file.path);
     const overwrite = (options.frontmatter ?? "overwrite") === "overwrite";
     const addBody = (options.body ?? "template") === "template";
     const location = options.location ?? (isCreatable(type) ? "move" : "keep");
