@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { evaluate, waitFor, frontmatter, body } from "./support/obsidian";
 import {
+  evaluate,
+  waitFor,
+  frontmatter,
+  body,
+  withSlowTimers,
+} from "./support/obsidian";
+import {
+  reserve,
   seedInteractions,
   seedPerson,
   PEOPLE,
@@ -128,6 +135,33 @@ describe("Embed rendering", () => {
         inFooter: 0,
         related: true,
       });
+  });
+  it("shows a type's footer when an open note gains the type while Obsidian is in the background", async () => {
+    const path = "Gains a type.md";
+    reserve(path);
+    evaluate(async ({ app, openNote }, path) => {
+      await app.vault.create(path, "Some text\n");
+      await openNote(path, "source");
+    }, path);
+    await withSlowTimers(async () => {
+      evaluate(async ({ app, note }, path) => {
+        await app.fileManager.processFrontMatter(
+          note(path),
+          (frontmatter: Record<string, unknown>) => {
+            frontmatter.tags = ["person"];
+          },
+        );
+      }, path);
+      await waitFor("the person footer with slow timers", () =>
+        evaluate(
+          (_, path) =>
+            !!document.querySelector(
+              `.shelftype-footer[data-path="${CSS.escape(path)}"]`,
+            ),
+          path,
+        ),
+      );
+    });
   });
 });
 describe("Fields panel", () => {

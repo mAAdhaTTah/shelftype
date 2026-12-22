@@ -12,6 +12,14 @@ import type { TypeRegistry } from "../registry";
 
 /** How long typing in a definition has to pause before a notice. */
 export const IDLE_MS = 1500;
+/**
+ * How long writes to the types folder have to pause before a notice. Types
+ * reload on every write, so one that lands between an author's writes, such
+ * as after a new type's folder and before its type.md, sees a half-written
+ * folder. A notice can wait, even while timers are slowed in a background
+ * window: nobody is looking at it there.
+ */
+export const WRITES_SETTLE_MS = 300;
 /** How long the notice stays. */
 const NOTICE_MS = 10000;
 
@@ -82,6 +90,11 @@ export class ProblemNotifier extends Component {
     this.register(() => this.clearTimer());
   }
 
+  /** No reload is waiting to be reported. */
+  get idle(): boolean {
+    return this.pending === null;
+  }
+
   private onReload(): void {
     const current = copy(this.registry.problems);
     if (this.acknowledged === null || this.folder !== this.registry.folder) {
@@ -96,11 +109,18 @@ export class ProblemNotifier extends Component {
     this.schedule();
   }
 
-  /** Settle once typing has paused for `IDLE_MS`, or now if it has. */
+  /**
+   * Settle once typing has paused for `IDLE_MS` and writes for
+   * `WRITES_SETTLE_MS`, or now if they have.
+   */
   private schedule(): void {
     this.clearTimer();
     if (!this.pending) return;
-    const wait = Math.max(0, this.lastTyped + IDLE_MS - Date.now());
+    const wait = Math.max(
+      0,
+      this.lastTyped + IDLE_MS - Date.now(),
+      this.lastWrite + WRITES_SETTLE_MS - Date.now(),
+    );
     this.timer = window.setTimeout(() => {
       this.timer = null;
       // Typing after the write the problems were read from is not saved

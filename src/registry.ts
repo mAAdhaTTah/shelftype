@@ -6,9 +6,9 @@ import {
   TAbstractFile,
   TFile,
   TFolder,
-  debounce,
   getIcon,
 } from "obsidian";
+import { coalesce } from "./core/coalesce";
 import { starterDefinition, type NewTypeOptions } from "./core/problems";
 import { ValueError } from "./core/values";
 import {
@@ -187,7 +187,31 @@ export class TypeRegistry extends Events {
 
   /** Reload when anything in the types folder changes. */
   watch(register: (ref: ReturnType<App["vault"]["on"]>) => void): void {
-    const reload = debounce(() => void this.load(), 300, true);
+    // Reload once for a burst of changes, and never start one load while
+    // another is running. No timer: an agent may write a type while
+    // Obsidian is in the background, where timers are held back.
+    let running = false;
+    let again = false;
+    const reloadNow = async () => {
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      try {
+        do {
+          again = false;
+          try {
+            await this.load();
+          } catch (error) {
+            console.error("Shelftype: could not load types", error);
+          }
+        } while (again);
+      } finally {
+        running = false;
+      }
+    };
+    const reload = coalesce(() => void reloadNow());
     const onChange = (file: TAbstractFile, oldPath?: string) => {
       if (this.owns(file) || this.ownsPath(oldPath)) reload();
     };
