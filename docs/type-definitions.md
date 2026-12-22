@@ -312,6 +312,11 @@ Both show in reading view and in the editor, and neither is written into the
 note. Queries in them (Dataview and the like) see the note as the current
 file.
 
+They also show wherever the whole note is shown inside something else: a
+hover preview, in reading or editing mode, a `![[note]]` embed, and a canvas
+card. A preview or embed of part of a note, such as `![[note#Heading]]`,
+shows neither.
+
 ## Actions
 
 ```yaml
