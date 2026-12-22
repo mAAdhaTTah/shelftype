@@ -9,6 +9,7 @@ type TestPlugin = Pick<
   | "registry"
   | "objects"
   | "openCreateForm"
+  | "api"
   | "saveSettings"
   | "loadData"
 > & { host: EditorHost };

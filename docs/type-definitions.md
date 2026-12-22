@@ -221,6 +221,45 @@ periodic. It does not matter what created the file: Calendar, Periodic Notes,
 the file explorer, a sync client, or an agent writing to disk. A file that
 already has content is left alone. This can be turned off in settings.
 
+## Typing a note that already exists
+
+`applyType` gives an existing note a type, with values from a script or
+another plugin. It is how a template run by another plugin, such as the
+Google Calendar plugin's event-note template, hands a note to Shelftype:
+
+```js
+const { path, cancelled } = await app.plugins.plugins.shelftype.api.applyType(
+  tp.config.target_file, // a TFile or a vault path
+  "interaction",
+  {
+    values: { "event-id": "abc123", date: "2026-12-21", title: "Planning" },
+    form: true,
+  },
+);
+```
+
+The options, with their defaults first:
+
+| Option        | Values                                 | What it does                                                                                                                                |
+| ------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `values`      | field values                           | Values in the shape the frontmatter takes. A name that is not one of the type's fields is an error.                                         |
+| `frontmatter` | `"overwrite"`, `"fill-empty"`          | Whether given values replace the note's, or only fill keys it has no value for.                                                             |
+| `body`        | `"template"`, `"keep"`                 | Whether to add `template.md` when the note's body is empty.                                                                                 |
+| `location`    | `"move"`, `"rename"`, `"keep"`         | Move the note into the type's folder and name it with `filename`, name it where it is, or leave it. A mixin can only `"keep"`, its default. |
+| `templater`   | `true`, `false`                        | Run Templater tags in the body it adds. Inside another Templater run, they run once that run has finished.                                  |
+| `form`        | `false`, `true`, a list of field names | Ask for values first: `true` shows the type's `form` fields, prefilled from `values`.                                                       |
+
+Defaults fill keys that are still empty, and the type's tags are added. Every
+check, including whether the new name is free, runs before anything is
+written: on a failure the promise rejects and the note is left as it was.
+With a form, a failure shows in the form instead, so it can be fixed and
+saved again; cancelling resolves with `cancelled: true` and changes nothing.
+While the form is open, applying a type to new notes leaves the note alone.
+
+The CLI does the same without a form:
+`obsidian shelftype:apply:<type> path=<note> values.title=…`, with the options
+above as flags of the same names.
+
 ## The fields panel
 
 A note that has a type shows the type's fields as a form where its
@@ -308,8 +347,10 @@ both belong to the type it was created as, which is its primary type:
   in.
 
 **Adding a type** to an existing note (the "Add a type to this note…"
-command) adds the tag and fills in defaults for that type's fields where the
-note has no value. Nothing else changes.
+command) adds the type's tags and fills in defaults for its fields where the
+note has no value. Nothing else changes. It is `applyType` with
+`frontmatter: "fill-empty"`, `body: "keep"`, `location: "keep"` and no
+Templater.
 
 **Mixins** are types with no `filename`, such as `web`. They exist only to be
 added, so they have no creation command.
@@ -318,6 +359,11 @@ Not built yet: creating a note as several types in one step, and removing a
 type from a note.
 
 ## The CLI's value formats
+
+Fields are given to `shelftype:new:<type>` and `shelftype:apply:<type>` as
+`values.<name>` flags, such as `values.first_name=Ada`, so they never clash
+with the commands' own options. A field given by its bare name is an error. The prefix matches the `values`
+option of `applyType`.
 
 The CLI passes every flag as a string, so each field type has a convention.
 `obsidian shelftype:describe type=<name>` shows them for a given type.

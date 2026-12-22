@@ -14,6 +14,8 @@ export interface FormOptions {
    * error's message.
    */
   onSubmit(values: Record<string, unknown>): Promise<void>;
+  /** Called when the form closes without a successful submit. */
+  onCancel?(): void;
 }
 
 /** The dialog that creates an object: the field rows, then a submit. */
@@ -21,6 +23,7 @@ export class FormModal extends Modal {
   private rows = new Map<string, FieldRow>();
   private errorEl!: HTMLElement;
   private submitting = false;
+  private submitted = false;
 
   constructor(
     app: App,
@@ -83,6 +86,7 @@ export class FormModal extends Modal {
       }
       this.submitting = true;
       await this.options.onSubmit(values);
+      this.submitted = true;
       this.close();
     } catch (error) {
       this.errorEl.setText((error as Error).message);
@@ -93,5 +97,6 @@ export class FormModal extends Modal {
 
   onClose(): void {
     this.contentEl.empty();
+    if (!this.submitted) this.options.onCancel?.();
   }
 }

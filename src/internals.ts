@@ -2,7 +2,7 @@
  * The few places Shelftype reaches past Obsidian's public API, typed and kept
  * in one file so they are easy to find when one of them moves.
  */
-import type { App, TFile } from "obsidian";
+import type { App, Events, TFile } from "obsidian";
 
 interface PeriodicNotesPeriod {
   enabled?: boolean;
@@ -13,6 +13,8 @@ interface PeriodicNotesPeriod {
 interface TemplaterPlugin {
   templater?: {
     overwrite_file_commands?: (file: TFile) => Promise<void>;
+    /** Paths of the files Templater is part-way through a run on. */
+    files_with_pending_templates?: Set<string>;
   };
 }
 
@@ -50,6 +52,24 @@ export function templaterOverwrite(
   return typeof fn === "function"
     ? file => fn.call(templater, file)
     : undefined;
+}
+
+/**
+ * When Templater is part-way through a run, a promise that settles once
+ * every run has finished; otherwise undefined. Templater 2.x keeps the set
+ * and fires the event; an older or newer one that does not reads as idle.
+ */
+export function templaterBusy(app: App): Promise<void> | undefined {
+  const pending = (plugin(app, "templater-obsidian") as TemplaterPlugin)
+    ?.templater?.files_with_pending_templates;
+  if (!(pending instanceof Set) || pending.size === 0) return undefined;
+  return new Promise(resolve => {
+    const events: Events = app.workspace;
+    const ref = events.on("templater:all-templates-executed", () => {
+      events.offref(ref);
+      resolve();
+    });
+  });
 }
 
 export function executeCommand(app: App, id: string): boolean {

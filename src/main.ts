@@ -2,6 +2,7 @@ import {
   debounce,
   FuzzySuggestModal,
   MarkdownView,
+  normalizePath,
   Notice,
   Plugin,
   TFile,
@@ -15,7 +16,13 @@ import {
   type TypeDef,
 } from "./core/schema";
 import { formatProblems, type NewTypeOptions } from "./core/problems";
-import { ObjectExistsError, ObjectService } from "./objects";
+import { isEmpty, ValueError } from "./core/values";
+import {
+  ObjectExistsError,
+  ObjectService,
+  type ApplyTypeOptions,
+  type ApplyTypeResult,
+} from "./objects";
 import { TypeRegistry } from "./registry";
 import {
   DEFAULT_SETTINGS,
@@ -48,6 +55,23 @@ class TypeSuggestModal extends FuzzySuggestModal<TypeDef> {
   }
 }
 
+export interface ApplyTypeApiOptions extends ApplyTypeOptions {
+  /**
+   * Ask for values in a form first: `true` for the type's `form` list, or
+   * the names of the fields to show. Default: no form.
+   */
+  form?: boolean | string[];
+}
+
+/** What other plugins and scripts call, as `app.plugins.plugins.shelftype.api`. */
+export interface ShelftypeApi {
+  applyType(
+    file: TFile | string,
+    type: string,
+    options?: ApplyTypeApiOptions,
+  ): Promise<ApplyTypeResult>;
+}
+
 /**
  * Where a note's panel fold is remembered: in Obsidian's local storage, by
  * path, as Obsidian remembers the fold of the note's properties.
@@ -63,6 +87,9 @@ export default class ShelftypePlugin extends Plugin {
   private host!: EditorHost;
   /** IDs of the per-type commands currently registered. */
   private typeCommands = new Set<string>();
+  readonly api: ShelftypeApi = {
+    applyType: (file, type, options) => this.applyType(file, type, options),
+  };
 
   async onload(): Promise<void> {
     this.settings = {
@@ -323,6 +350,83 @@ export default class ShelftypePlugin extends Plugin {
     });
     modal.open();
     return modal;
+  }
+
+  /**
+   * Give a note that already exists a type, optionally asking for values in
+   * the type's form first. Cancelling the form leaves the note untouched.
+   */
+  async applyType(
+    target: TFile | string,
+    typeName: string,
+    options: ApplyTypeApiOptions = {},
+  ): Promise<ApplyTypeResult> {
+    const type = this.registry.get(typeName);
+    if (!type) {
+      const known = this.registry
+        .all()
+        .map(t => t.name)
+        .join(", ");
+      throw new ValueError(
+        `type: there is no type named "${typeName}". The types are: ${known || "(none)"}.`,
+      );
+    }
+    const file =
+      typeof target === "string"
+        ? this.app.vault.getFileByPath(normalizePath(target))
+        : target;
+    if (!(file instanceof TFile)) {
+      throw new ValueError(
+        `file: there is no note at ${typeof target === "string" ? target : target.path}.`,
+      );
+    }
+    const { form, ...rest } = options;
+    const values = this.objects.checkGiven(type, rest.values ?? {});
+    const fields = form ? this.formFields(type, form) : [];
+    if (fields.length === 0) {
+      return this.objects.applyType(type, file, { ...rest, values });
+    }
+    const release = this.objects.claim(file.path);
+    return new Promise<ApplyTypeResult>(resolve => {
+      new FormModal(this.app, this.host, {
+        title: type.label,
+        submitLabel: "Save",
+        fields,
+        values,
+        onSubmit: async submitted => {
+          const merged = { ...values };
+          for (const [name, value] of Object.entries(submitted)) {
+            if (isEmpty(value)) delete merged[name];
+            else merged[name] = value;
+          }
+          const result = await this.objects.applyType(type, file, {
+            ...rest,
+            values: merged,
+          });
+          release();
+          resolve(result);
+        },
+        onCancel: () => {
+          release();
+          resolve({ path: file.path, cancelled: true });
+        },
+      }).open();
+    });
+  }
+
+  /** The fields a form option asks for. */
+  private formFields(type: TypeDef, form: true | string[]): FieldDef[] {
+    const inputs = inputFields(type);
+    const names = form === true ? type.form : form;
+    return names.map(name => {
+      const field = inputs.find(f => f.name === name);
+      if (!field) {
+        throw new ValueError(
+          `form: "${name}" is not a field of the type "${type.name}" that a form can ask for. Its fields are: ${inputs.map(f => f.name).join(", ") || "(none)"}.`,
+        );
+      }
+      return field;
+    });
   }
 
   /** The dialog that starts a new type: a folder and a starter type.md. */

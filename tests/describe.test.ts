@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
+  applyObjectDescription,
+  applyObjectFlags,
   describeTypeJson,
   describeTypeText,
   exampleCommand,
@@ -39,39 +41,83 @@ fields:
 );
 
 describe("newObjectFlags", () => {
-  it("turns input fields into flags", () => {
+  it("turns input fields into values.<name> flags after the options", () => {
     const flags = newObjectFlags(interaction);
     expect(Object.keys(flags)).toEqual([
-      "date",
-      "title",
-      "venue",
-      "private",
-      "participants",
       "content",
       "open",
+      "values.date",
+      "values.title",
+      "values.venue",
+      "values.private",
+      "values.participants",
+      "values.content",
     ]);
-    expect(flags.title).toEqual({
+    expect(flags["values.title"]).toEqual({
       value: "<text>",
       description: "Title (text). What it was about.",
       required: true,
     });
     // Required but defaulted: the CLI must not insist on it.
-    expect(flags.date?.required).toBeUndefined();
-    expect(flags.venue?.value).toBe("<zoom|call>");
+    expect(flags["values.date"]?.required).toBeUndefined();
+    expect(flags["values.venue"]?.value).toBe("<zoom|call>");
     // A boolean is a bare flag.
-    expect(flags.private?.value).toBeUndefined();
-    expect(flags.participants).toEqual({
+    expect(flags["values.private"]?.value).toBeUndefined();
+    expect(flags["values.participants"]).toEqual({
       value: "<person name,... or JSON array>",
       description: "Participants (list of links to person)",
     });
-    // A field called content gives way to the reserved flag.
+    // A field named like an option keeps its own flag.
     expect(flags.content?.description).toMatch(/after the type's body/);
+    expect(flags["values.content"]?.description).toBe("Content (text)");
   });
 
-  it("gives a periodic type a date flag and hides computed fields", () => {
+  it("gives a periodic type a date option and hides computed fields", () => {
     const flags = newObjectFlags(daily);
     expect(Object.keys(flags)).toEqual(["date", "content", "open"]);
     expect(flags.date?.description).toMatch(/default: today/);
+  });
+});
+
+describe("applyObjectFlags", () => {
+  it("takes a path, the apply options and every input field", () => {
+    const flags = applyObjectFlags(interaction);
+    expect(Object.keys(flags)).toEqual([
+      "path",
+      "frontmatter",
+      "body",
+      "location",
+      "templater",
+      "open",
+      "values.date",
+      "values.title",
+      "values.venue",
+      "values.private",
+      "values.participants",
+      "values.content",
+    ]);
+    expect(flags.path?.required).toBe(true);
+    // Values merge into a note that may have them, so none is required.
+    expect(flags["values.title"]?.required).toBeUndefined();
+    expect(flags.location?.value).toBe("<move|rename|keep>");
+  });
+
+  it("keeps every option when fields share their names", () => {
+    const place = make(
+      "place",
+      'filename: "{{location}}"\nfields: [location, path]',
+    );
+    const flags = applyObjectFlags(place);
+    expect(flags.location?.value).toBe("<move|rename|keep>");
+    expect(flags["values.location"]?.description).toBe("Location (text)");
+    expect(flags.path?.required).toBe(true);
+    expect(flags["values.path"]?.description).toBe("Path (text)");
+  });
+
+  it("only keeps a mixin in place", () => {
+    const web = make("web", "fields: [slug]");
+    expect(applyObjectFlags(web).location?.value).toBe("<keep>");
+    expect(applyObjectDescription(web)).toMatch(/^Give an existing note/);
   });
 });
 
@@ -85,7 +131,7 @@ describe("descriptions", () => {
 
   it("builds a runnable example from the form fields", () => {
     expect(exampleCommand(interaction)).toBe(
-      'obsidian shelftype:new:interaction date=2026-01-31 title="text" participants="First note,Second note"',
+      'obsidian shelftype:new:interaction values.date=2026-01-31 values.title="text" values.participants="First note,Second note"',
     );
     expect(exampleCommand(daily)).toBe(
       "obsidian shelftype:new:daily date=2026-01-31",
@@ -103,6 +149,7 @@ describe("descriptions", () => {
         form: ["title", "participants"],
         actions: [{ id: "archive", label: "Archive", do: "remove-tag" }],
         create: { command: "shelftype:new:interaction" },
+        apply: { command: "shelftype:apply:interaction" },
       },
     );
     const json = describeTypeJson(daily, "objects/daily") as {
