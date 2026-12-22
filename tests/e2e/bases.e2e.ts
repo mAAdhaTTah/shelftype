@@ -1,6 +1,7 @@
 import type { TFile } from "obsidian";
 import type { FieldDef, LinkQuery } from "../../src/core/schema";
 import { describe, it, expect } from "vitest";
+import { reserve } from "./support/fixtures";
 import { evaluate } from "./support/obsidian";
 
 const savedBase = `filters: '!file.inFolder("_meta")'
@@ -14,9 +15,29 @@ views:
     filters: file.hasTag("circle")
     limit: 1
 `;
+const notes: [string, string][] = [
+  ["Zebra.md", "circle"],
+  ["Alpha.md", "circle"],
+  ["_meta/Hidden.md", "circle"],
+  ["Campaign.md", "outreach"],
+];
+const brokenPath = "Broken.base";
+const savedPath = "Pick.base";
+
 function runScenario(scenario: "selection" | "dropdown" | "diagnostics") {
+  const basePath = scenario === "diagnostics" ? brokenPath : savedPath;
+  reserve(
+    basePath,
+    ...(scenario === "diagnostics" ? [] : notes.map(([path]) => path)),
+  );
   return evaluate(
-    async ({ app, until, find, type }, savedBase, scenario) => {
+    async (
+      { app, until, find, type },
+      savedBase,
+      scenario,
+      basePath,
+      notes,
+    ) => {
       const plugin = app.plugins.plugins.shelftype;
       const leaf = app.workspace.getMostRecentLeaf() as {
         containerEl: HTMLElement;
@@ -44,7 +65,7 @@ function runScenario(scenario: "selection" | "dropdown" | "diagnostics") {
       try {
         if (scenario === "diagnostics") {
           const broken = await app.vault.create(
-            "Broken.base",
+            basePath,
             "formulas: {r2: 'bad('}\n" + savedBase,
           );
           files.push(broken);
@@ -76,21 +97,16 @@ function runScenario(scenario: "selection" | "dropdown" | "diagnostics") {
             addedToolbars: toolbars() - before,
           };
         }
-        for (const [path, tag] of [
-          ["Zebra.md", "circle"],
-          ["Alpha.md", "circle"],
-          ["_meta/Hidden.md", "circle"],
-          ["Campaign.md", "outreach"],
-        ] as const) {
+        for (const [path, tag] of notes) {
           files.push(
             await app.vault.create(path, "---\ntags: [" + tag + "]\n---\n"),
           );
         }
-        const base = await app.vault.create("Pick.base", savedBase);
+        const base = await app.vault.create(basePath, savedBase);
         files.push(base);
         await until(() =>
           files
-            .slice(0, 4)
+            .slice(0, notes.length)
             .every(f => app.metadataCache.getFileCache(f)?.frontmatter),
         );
         const named = {
@@ -145,6 +161,8 @@ function runScenario(scenario: "selection" | "dropdown" | "diagnostics") {
     },
     savedBase,
     scenario,
+    basePath,
+    notes,
   );
 }
 describe("Bases link queries", () => {

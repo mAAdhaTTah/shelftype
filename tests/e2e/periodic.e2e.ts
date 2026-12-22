@@ -58,8 +58,10 @@ describe("Periodic note integration", () => {
       )
       .toBeTruthy();
     await waitFor(
-      "the previous note to link to the new period",
-      () => frontmatter(`${DAILY}/2026-12-03.md`).next === "[[2026-12-05]]",
+      "both neighbouring notes to link to the new period",
+      () =>
+        frontmatter(`${DAILY}/2026-12-03.md`).next === "[[2026-12-05]]" &&
+        frontmatter(`${DAILY}/2026-12-08.md`).previous === "[[2026-12-05]]",
     );
     expect
       .soft(

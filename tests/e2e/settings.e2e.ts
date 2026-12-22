@@ -33,7 +33,7 @@ describe("Settings type discovery", () => {
   it("updates type rows and diagnostics while the tab is open", () => {
     const gizmo = "_meta/types/gizmo";
     reserve(gizmo);
-    const { added, found, iconless, removed } = evaluate(
+    const { added, found, invalidIcon, iconless, removed } = evaluate(
       async ({ app, until, openSettings }, gizmo) => {
         const settings = await openSettings();
         try {
@@ -47,9 +47,29 @@ describe("Settings type discovery", () => {
           );
           const found = await settings.search("gizmo", /Shelftype\s+Gizmo/);
           const file = app.vault.getFileByPath(`${gizmo}/type.md`)!;
+          const registry = app.plugins.plugins.shelftype.registry;
+          const unknownIcon = "shelftype-test-unknown-icon";
+          const definition = await app.vault.read(file);
           await app.vault.modify(
             file,
-            (await app.vault.read(file)).replace("icon: wrench\n", ""),
+            definition.replace("icon: wrench", `icon: ${unknownIcon}`),
+          );
+          const invalidIcon = await until(
+            () => {
+              const shown = settings.shown();
+              return (
+                registry.get("gizmo")?.icon === unknownIcon &&
+                shown.types.includes("Gizmo") &&
+                !shown.icons.includes("Gizmo") &&
+                shown
+              );
+            },
+            8000,
+            "the unknown icon to fall back to a text row",
+          );
+          await app.vault.modify(
+            file,
+            definition.replace("icon: wrench\n", ""),
           );
           const iconless = await until(
             () => {
@@ -57,6 +77,7 @@ describe("Settings type discovery", () => {
               return (
                 shown.types.includes("Gizmo") &&
                 !shown.icons.includes("Gizmo") &&
+                shown.problems.includes(`${gizmo}/type.md:5`) &&
                 shown
               );
             },
@@ -67,7 +88,7 @@ describe("Settings type discovery", () => {
           const removed = await until(
             () => !settings.shown().types.includes("Gizmo") && settings.shown(),
           );
-          return { added, found, iconless, removed };
+          return { added, found, invalidIcon, iconless, removed };
         } finally {
           settings.close();
         }
@@ -83,6 +104,7 @@ describe("Settings type discovery", () => {
         problems: ["_meta/types/gizmo/type.md:6"],
         empty: false,
       });
+    expect.soft(invalidIcon).toEqual({ ...added, icons: TYPES });
     expect.soft(iconless).toEqual({
       ...added,
       icons: TYPES,
