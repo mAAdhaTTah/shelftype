@@ -145,15 +145,27 @@ npm test               # types, format, lint, unit tests
 `vault/` is a test vault. Open it in Obsidian as a vault and enable community
 plugins. `npm run dev` rebuilds into it on every change.
 
-`npm run test:acceptance` runs the acceptance test against that vault in a
-running Obsidian, through the Obsidian CLI. It creates notes, checks them and
-deletes them again. It reaches the vault through `scripts/ob`, which addresses
-it by ID: the CLI matches vault names without regard to case, so naming a
-vault `vault` can reach one called `Vault`.
+With the Obsidian CLI enabled and the test vault open, run the live Vitest
+suite separately from `npm test`. Use a clean test vault and leave it idle
+while the tests run.
+
+```sh
+npm run test:e2e
+npm run test:e2e -- tests/e2e/bases.e2e.ts
+npm run test:e2e -- -t "Remove from inbox"
+```
+
+`npm run test:acceptance` remains an alias. The scenarios share a running
+Obsidian instance and run serially. Each sets up its own notes and restores
+the vault fixtures afterward. The CLI matches names without regard to case,
+so `scripts/ob` addresses the test vault by ID. Renderer code also checks
+the vault path before running.
 
 CI runs the same suite on Linux x64. To reproduce it on a disposable runner
 with Xvfb, xauth and the Electron runtime libraries installed, run the setup
 and build commands above, then run `xvfb-run -a scripts/acceptance-linux`.
+The launcher accepts the same Vitest filters, for example
+`xvfb-run -a scripts/acceptance-linux -t "Remove from inbox"`.
 The launcher verifies a pinned Obsidian download and opens a temporary copy
 of the test vault with a fresh profile. Use an isolated runner because it
 enables community plugins and starts Electron with `--no-sandbox`.

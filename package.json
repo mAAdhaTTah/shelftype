@@ -17,7 +17,8 @@
     "test:format": "prettier --check .",
     "test:lint": "eslint .",
     "test:unit": "vitest run",
-    "test:acceptance": "node scripts/acceptance.mjs"
+    "test:e2e": "vitest run --config vitest.e2e.config.mjs",
+    "test:acceptance": "npm run test:e2e --"
   },
   "keywords": [
     "obsidian"
