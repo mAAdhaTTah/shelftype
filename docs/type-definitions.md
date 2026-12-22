@@ -401,8 +401,7 @@ alike.
 ## Notes with more than one type
 
 A note can carry several type tags and so be several types at once: an essay
-that is also a `web` page, a map that is also an effort. The model for this
-is fixed even though only part of it is built so far.
+that is also a `web` page, a map that is also an effort.
 
 **Which types a note has.** Every defined type whose tag is among the note's
 tags. Identity is by tag, never by folder.
@@ -425,11 +424,10 @@ tag order alone decides.
 both belong to the type it was created as, which is its primary type:
 
 - _Path._ Creation uses the primary type's `folder` and `filename`, and so
-  does renaming a note from its fields. Adding a type later never moves or
-  renames the note.
+  does renaming a note from its fields. Adding or removing a type later never
+  moves or renames the note.
 - _Body template._ `template.md` is used once, at creation, from the type
-  being created.
-  Adding a type later never touches the body.
+  being created. Adding or removing a type later never touches the body.
 - _Apply on create._ An empty note takes the type of the folder it appeared
   in.
 
@@ -439,11 +437,49 @@ note has no value. Nothing else changes. It is `applyType` with
 `frontmatter: "fill-empty"`, `body: "keep"`, `location: "keep"` and no
 Templater.
 
-**Mixins** are types with no `filename`, such as `web`. They exist only to be
-added, so they have no creation command.
+**Creating a note as several types** happens in one step. The type being
+created is the primary type: its `folder`, `filename` and `template.md` give
+the note its path and body. Each added type gives its tags, its fields and
+their defaults, and its required fields must have values. Any type can be
+added, creatable or mixin, apart from periodic types, whose links come from
+the note's period. The primary type's tags come first in the note's `tags`.
 
-Not built yet: creating a note as several types in one step, and removing a
-type from a note.
+- In the creation form, **Also** lists the other types, mixins first.
+  Ticking one adds its `form` fields below the primary type's.
+- On the CLI, `with=` names the added types, and their fields are
+  `values.<name>` flags like the primary type's:
+  `obsidian shelftype:new:essay with=web values.title=Hello values.slug=hello`.
+  `obsidian help` lists only the primary type's fields.
+
+**Removing a type** takes its tag off the note. The type's extra `tags`, such
+as `inbox`, stay, since they may have been added for another reason. Values of
+fields that only the removed type defines stay too unless you choose to
+delete them; fields another of the note's types defines always stay.
+When the primary type is removed, the rest are ordered as usual, by folder
+and then by tag order. Removing the last type leaves a plain note.
+
+- **Remove a type from this note…** picks one of the note's types. When the
+  type has values no other type defines, it asks whether to keep or delete
+  them.
+- On the CLI: `obsidian shelftype:remove-type path=<note> type=web`, with
+  `fields=remove` to delete those values.
+- From a script, with a `TFile` or a vault path:
+
+  ```js
+  const { path, fields } = await app.plugins.plugins.shelftype.api.removeType(
+    file,
+    "web",
+    {
+      fields: "remove", // default "keep"
+    },
+  );
+  ```
+
+  `fields` lists the keys only that type defined: deleted with
+  `fields: "remove"`, otherwise kept.
+
+**Mixins** are types with no `filename`, such as `web`. They exist only to be
+added, so they have no creation command of their own.
 
 ## Reading notes from the CLI
 

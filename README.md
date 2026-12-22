@@ -81,7 +81,9 @@ In Obsidian:
 
 - **New &lt;type&gt;**, one per type, and **New object…** to pick a type.
 - **Edit this object's fields** puts the cursor in the note's fields panel.
-- **Add a type to this note…** gives an existing note another type.
+- **Add a type to this note…** gives an existing note another type, and
+  **Remove a type from this note…** takes one off. The creation form's
+  **Also** row creates a note as several types at once.
 - **New type…** starts a type: it asks for a name, folder and filename, and
   writes a starter `type.md`.
 - **Reload type definitions**. Definitions also reload when anything in the
@@ -101,6 +103,8 @@ obsidian shelftype:set:person path="objects/people/Ada Lovelace.md" values.compa
 obsidian shelftype:get path="objects/people/Ada Lovelace.md"  # types, values, actions
 obsidian shelftype:list type=person fields=first_name,emails  # a type's notes
 obsidian shelftype:action path=Inbox/Call.md id=remove-from-inbox  # run an action
+obsidian shelftype:new:interaction with=web values.title=Launch values.slug=launch
+obsidian shelftype:remove-type path=Inbox/Call.md type=web   # take a type off
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
 obsidian shelftype:docs                   # the type-definition format
