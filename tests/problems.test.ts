@@ -57,6 +57,41 @@ describe("problem reports", () => {
     );
   });
 
+  it("formats filename and field diagnostics with source locations and corrections", () => {
+    const definition = `---
+folder: objects/books
+filename: "{{author}} - {{titel}}"
+fields:
+  - name: author
+    required: true
+  - title
+  - name: format
+    type: choice
+  - name: owner
+    type: link
+    to: persn
+---
+`;
+    const path = "_meta/types/book/type.md";
+    const { problems } = parseTypeDefinition(definition, "book", parse);
+    expect(
+      problems
+        .sort((a, b) => (a.line ?? 0) - (b.line ?? 0))
+        .map(problem => formatProblem(path, problem)),
+    ).toEqual([
+      [
+        "_meta/types/book/type.md:3  (filename)",
+        "  The filename uses {{titel}}, which is not one of the type's fields, so it would appear in a note's name as written.",
+        "  Fix: Did you mean {{title}}? A filename can use the type's fields (author, title, owner) and {{date}}, {{time}} and {{type}}.",
+      ].join("\n"),
+      [
+        "_meta/types/book/type.md:9  (fields › format › type)",
+        '  "choice" is not a field type, so the field is left out.',
+        "  Fix: Use one of: text, textarea, number, boolean, date, datetime, select, link, list, object, tags.",
+      ].join("\n"),
+    ]);
+  });
+
   it("says so when there is nothing wrong", () => {
     expect(checkReport(new Map(), ["a", "b"], "_meta/types")).toBe(
       "No problems found in _meta/types/. 2 types are loaded: a, b.",

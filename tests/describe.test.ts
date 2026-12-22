@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
@@ -112,6 +113,31 @@ describe("descriptions", () => {
       computed: "previous",
     });
     expect(json.fields[1]).not.toHaveProperty("value");
+  });
+
+  it("serializes every interaction field from the bundled definition in order", () => {
+    const source = readFileSync(
+      new URL("../vault/_meta/types/interaction/type.md", import.meta.url),
+      "utf8",
+    );
+    const { type } = parseTypeDefinition(source, "interaction", parse);
+    const json = describeTypeJson(type!, "objects/interactions") as {
+      fields: { name: string; type: string }[];
+    };
+    expect(json.fields.map(field => `${field.name}:${field.type}`)).toEqual([
+      "event-id:text",
+      "date:date",
+      "title:text",
+      "venue:select",
+      "summary:textarea",
+      "participants:list",
+    ]);
+    expect(json.fields[3]).toMatchObject({
+      options: ["google-meet", "zoom", "in-person", "call"],
+    });
+    expect(json.fields[5]).toMatchObject({
+      of: { type: "link", to: "person" },
+    });
   });
 
   it("describes a type as text", () => {

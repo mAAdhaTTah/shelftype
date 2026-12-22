@@ -34,13 +34,16 @@ export const sleep = (ms: number) =>
 export async function until<T>(
   fn: () => T | Promise<T>,
   ms = 8000,
+  label = String(fn),
 ): Promise<NonNullable<T>> {
   const end = Date.now() + ms;
   for (;;) {
     const value = await fn();
     if (value) return value;
     if (Date.now() > end)
-      throw new Error("Timed out waiting for " + String(fn));
+      throw new Error(
+        `Timed out waiting for ${label}. Last value: ${String(value)}`,
+      );
     await sleep(100);
   }
 }
@@ -175,26 +178,51 @@ export async function openSettings() {
   setting.open();
   setting.openTabById("shelftype");
   const tab = await until(() => setting.activeTab);
-  const search = async (query: string) => {
+  const el = tab.containerEl;
+  const search = async (query: string, expected: RegExp) => {
     type(setting.searchComponent.inputEl, query);
-    await sleep(300);
-    const found = setting.searchResultsEl.innerText;
-    type(setting.searchComponent.inputEl, "");
-    return found;
+    try {
+      return await until(
+        () => {
+          const result = setting.searchResultsEl.innerText;
+          return expected.test(result) && result;
+        },
+        8000,
+        `settings search result for ${query}`,
+      );
+    } finally {
+      type(setting.searchComponent.inputEl, "");
+      await until(
+        () =>
+          el.offsetParent !== null &&
+          (setting.searchResultsEl.offsetParent === null ||
+            !setting.searchResultsEl.innerText.trim()),
+        8000,
+        "settings search to clear and the tab to reappear",
+      );
+    }
   };
   const shown = () => {
-    const el = tab.containerEl;
     const visible = (selector: string) =>
       [...el.querySelectorAll<HTMLElement>(selector)].filter(
         row => row.offsetParent !== null,
+      );
+    const types = visible(
+      ".setting-item:not(.setting-item-heading, .shelftype-problem)",
+    )
+      .filter(row => !row.querySelector("input, .checkbox-container"))
+      .map(row => find(row, ".setting-item-name"))
+      .filter(
+        name => name.innerText.trim() !== "No types found in the types folder.",
       );
     return {
       headings: visible(".setting-item-heading").map(row =>
         row.innerText.trim(),
       ),
-      types: visible(".shelftype-type-icon").map(icon =>
-        icon.parentElement!.innerText.trim(),
-      ),
+      types: types.map(name => name.innerText.trim()),
+      icons: types
+        .filter(name => name.querySelector(".shelftype-type-icon svg"))
+        .map(name => name.innerText.trim()),
       problems: visible(".shelftype-problem").map(
         row => find(row, ".setting-item-name").innerText,
       ),
