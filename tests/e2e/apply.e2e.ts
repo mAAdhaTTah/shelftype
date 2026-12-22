@@ -49,6 +49,28 @@ function startApply(path: string, type: string, options: unknown) {
     options as never,
   );
 }
+/**
+ * Creates an empty note and starts applyType on it in one step, inside
+ * apply-on-create's wait, as a calendar plugin's template does.
+ */
+function createAndApply(path: string, type: string, options: unknown) {
+  evaluate(
+    async ({ app }, path, type, options) => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__applied = undefined;
+      await app.vault.create(path, "");
+      app.plugins.plugins.shelftype.api
+        .applyType(path, type, options as object)
+        .then(
+          result => (w.__applied = result),
+          (error: Error) => (w.__applied = { error: error.message }),
+        );
+    },
+    path,
+    type,
+    options as never,
+  );
+}
 const applied = () =>
   waitFor("applyType to settle", () =>
     evaluate(
@@ -199,6 +221,33 @@ await app.plugins.plugins.shelftype.api.applyType("Loose day.md", "daily", {
         .toMatch(`A note already exists at ${cliInteraction}`);
       expect.soft(read("Clash.md"), "untouched").toBe("keep me");
     });
+  });
+
+  it("leaves a new empty note in the type's folder empty when the name is taken", async () => {
+    seedPrimaryInteraction();
+    const path = `${INTERACTIONS}/Taken name.md`;
+    reserve(path);
+    createAndApply(path, "interaction", {
+      values: { date: "2026-12-03", title: "1:1 Cli Person" },
+    });
+    expect((await applied()).error).toMatch(
+      `A note already exists at ${cliInteraction}`,
+    );
+    // Longer than apply-on-create waits before filling an empty note.
+    await sleep(1000);
+    expect(read(path)).toBe("");
+  });
+
+  it("leaves a new empty note in the type's folder empty when a value is refused", async () => {
+    const path = `${INTERACTIONS}/Refused value.md`;
+    reserve(path);
+    createAndApply(path, "interaction", { values: { colour: "red" } });
+    expect((await applied()).error).toMatch(
+      /^colour: the type "interaction" has no such field/,
+    );
+    // Longer than apply-on-create waits before filling an empty note.
+    await sleep(1000);
+    expect(read(path)).toBe("");
   });
 
   it("refuses a value for a field the type does not define", async () => {
