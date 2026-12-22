@@ -229,6 +229,39 @@ periodic. It does not matter what created the file: Calendar, Periodic Notes,
 the file explorer, a sync client, or an agent writing to disk. A file that
 already has content is left alone. This can be turned off in settings.
 
+## Creating a note from a script
+
+`createObject` creates a note, as `obsidian shelftype:new:<type>` does, from a
+script or another plugin:
+
+```js
+const { path, cancelled } =
+  await app.plugins.plugins.shelftype.api.createObject("person", {
+    values: { first_name: "Ada", last_name: "Lovelace", slug: "ada" },
+    with: ["web"],
+    form: true,
+    open: true,
+  });
+```
+
+The options, with their defaults first:
+
+| Option    | Values                                 | What it does                                                                                                                                                  |
+| --------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `values`  | field values                           | Values in the shape the frontmatter takes, checked as `applyType` checks them. Fields left out take their defaults.                                           |
+| `with`    | type names                             | Other types the note is created as too. They add their tags, fields and form fields; the path and body come from the type.                                    |
+| `date`    | today, `YYYY-MM-DD`                    | Periodic types only: any date in the note's period. Give a periodic note's date here, not in `values`.                                                        |
+| `content` | none, Markdown                         | Added after the body template.                                                                                                                                |
+| `form`    | `false`, `true`, a list of field names | Ask for values first: `true` shows the `form` fields of the type and of the types in `with`, prefilled from `values`. A periodic type also asks for its date. |
+| `open`    | `false`, `true`                        | Open the new note.                                                                                                                                            |
+
+It resolves with `{ path }`. Every check, including whether the note's name
+is free, runs before anything is written: on a failure the promise rejects
+and nothing is created. A periodic note that already exists is an error too,
+where the "New" command would open it. With a form, a failure shows in the
+form instead, so it can be fixed and submitted again; cancelling resolves
+with `{ cancelled: true }`, and no path, and creates nothing.
+
 ## Typing a note that already exists
 
 `applyType` gives an existing note a type, with values from a script or

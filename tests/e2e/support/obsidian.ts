@@ -52,7 +52,8 @@ export function installRuntime(bundle: string) {
 }
 
 type Runtime = typeof import("./runtime");
-type Data = string | number | boolean | null | Data[] | { [key: string]: Data };
+export type Data =
+  string | number | boolean | null | Data[] | { [key: string]: Data };
 
 /** Runs in Obsidian. Pass values explicitly: closures and imports stay in Node. */
 export function evaluate<Args extends Data[], Result>(
@@ -101,3 +102,34 @@ export const waitFor = async <T>(label: string, fn: () => T, ms = 8000) => {
     await sleep(150);
   }
 };
+
+/**
+ * Starts a Shelftype API call in Obsidian without waiting for it, so a test
+ * can drive the form it opens. `settled()` reads how the call ended.
+ */
+export function startApi(method: string, ...args: Data[]) {
+  evaluate(
+    ({ app }, method, args) => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__apiResult = undefined;
+      const api = app.plugins.plugins.shelftype.api as unknown as Record<
+        string,
+        (...args: unknown[]) => Promise<unknown>
+      >;
+      api[method]!(...args).then(
+        result => (w.__apiResult = result),
+        (error: Error) => (w.__apiResult = { error: error.message }),
+      );
+    },
+    method,
+    args,
+  );
+}
+export const settled = () =>
+  waitFor("the API call to settle", () =>
+    evaluate(
+      () =>
+        (window as unknown as Record<string, unknown>).__apiResult as
+          { path?: string; cancelled?: true; error?: string } | undefined,
+    ),
+  );
