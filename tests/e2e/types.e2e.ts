@@ -172,7 +172,7 @@ describe("Type discovery and reference", () => {
 });
 describe("Type authoring", () => {
   it("scaffolds required fields and registers a creation command", async () => {
-    reserve("_meta/types/book", "objects/books", "_meta/types/loose.md");
+    reserve("_meta/types/book", "objects/books");
     const out = ob(
       "shelftype:new-type",
       "name=book",
@@ -305,33 +305,72 @@ describe("Type diagnostics", () => {
   it("reports source locations and fixes for definition problems", async () => {
     reserve("_meta/types/loose.md");
     reserve("_meta/types/book");
-    evaluate(async ({ app }, content) => {
+    const definition = `---
+folder: objects/books
+filename: "{{author}} - {{titel}}"
+fields:
+  - name: author
+    required: true
+  - title
+  - name: format
+    type: choice
+  - name: owner
+    type: link
+    to: persn
+---
+`;
+    evaluate(async ({ app }, definition) => {
       await app.vault.createFolder("_meta/types/book");
-      await app.vault.create("_meta/types/book/type.md", content);
-    }, ["---", "folder: objects/books", 'filename: "{{author}} - {{titel}}"', "fields:", "  - name: author", "    required: true", "  - title", "  - name: format", "    type: choice", "  - name: owner", "    type: link", "    to: persn", "---", ""].join("\n"));
-    evaluate(async ({ app }) => {
+      await app.vault.create("_meta/types/book/type.md", definition);
       await app.vault.create("_meta/types/loose.md", "stray");
-    });
+    }, definition);
     await waitFor("the four definition problems to appear", () =>
       obReadOnly("shelftype:check").startsWith("4 problems"),
     );
-    const report = obReadOnly("shelftype:check");
-    expect(report).toContain(
-      "_meta/types/loose.md\n  This file sits directly in the types folder.",
-    );
-    expect(report).toContain("move it to _meta/types/loose/type.md");
-    expect(report).toContain("_meta/types/book/type.md:3  (filename)");
-    expect(report).toContain("Did you mean {{title}}?");
-    expect(report).toContain(
-      "_meta/types/book/type.md:12  (fields › owner › to)",
-    );
-    expect(report).toContain('define "persn" (shelftype:new-type name=persn)');
+    expect
+      .soft(
+        obReadOnly("shelftype:check").split("\n\n").slice(1, 5),
+        "shelftype:check gives each problem's file and line, what is wrong, and the fix",
+      )
+      .toEqual([
+        [
+          "_meta/types/loose.md",
+          "  This file sits directly in the types folder. A type is a folder, so the file is not loaded.",
+          "  Fix: If it defines a type, move it to _meta/types/loose/type.md. If it is something else, move it out of the types folder.",
+        ].join("\n"),
+        [
+          "_meta/types/book/type.md:3  (filename)",
+          "  The filename uses {{titel}}, which is not one of the type's fields, so it would appear in a note's name as written.",
+          "  Fix: Did you mean {{title}}? A filename can use the type's fields (author, title, owner) and {{date}}, {{time}} and {{type}}.",
+        ].join("\n"),
+        [
+          "_meta/types/book/type.md:9  (fields › format › type)",
+          '  "choice" is not a field type, so the field is left out.',
+          "  Fix: Use one of: text, textarea, number, boolean, date, datetime, select, link, list, object, tags.",
+        ].join("\n"),
+        [
+          "_meta/types/book/type.md:12  (fields › owner › to)",
+          '  The link points at the type "persn", which is not defined, so the note picker offers every note in the vault.',
+          '  Fix: Set "to:" to a defined type (book, daily, interaction, person, web, weekly), define "persn" (shelftype:new-type name=persn), or remove "to" to allow a link to any note.',
+        ].join("\n"),
+      ]);
   });
   it("reports invalid YAML with its line and excludes the type", async () => {
     reserve("_meta/types/book");
-    evaluate(async ({ app }, content) => {
+    evaluate(async ({ app, until }, invalid) => {
+      const path = "_meta/types/book/type.md";
+      const { registry } = app.plugins.plugins.shelftype;
       await app.vault.createFolder("_meta/types/book");
-      await app.vault.create("_meta/types/book/type.md", content);
+      const file = await app.vault.create(
+        path,
+        "---\nfolder: objects/books\n---\n",
+      );
+      await until(
+        () => registry.get("book"),
+        8000,
+        "the valid definition to load",
+      );
+      await app.vault.modify(file, invalid);
     }, "---\nfields:\n  - name: x\n   type: text\n---\n");
     await waitFor("the invalid YAML diagnostic to appear", () =>
       obReadOnly("shelftype:check").includes("not valid YAML"),

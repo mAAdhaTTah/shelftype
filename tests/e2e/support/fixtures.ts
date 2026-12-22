@@ -47,7 +47,12 @@ beforeEach(() => {
             await app.vault.modify(file, content);
         }
         await until(
-          () => app.plugins.plugins.shelftype.registry.all().length === 5,
+          () => {
+            const { registry } = app.plugins.plugins.shelftype;
+            return registry.all().length === 5 && registry.problems.size === 0;
+          },
+          8000,
+          "the bundled types and clean diagnostics to be restored",
         );
       },
       [...created],
@@ -129,6 +134,10 @@ export function seedPrimaryInteraction() {
 export function seedRelatedInteraction() {
   seed(relatedInteraction);
 }
-export function seedInteractions() {
-  seed(person, cliPerson, primaryInteraction, relatedInteraction);
+export function seedInteractions(includeParticipants = true) {
+  seed(
+    ...(includeParticipants ? [person, cliPerson] : []),
+    primaryInteraction,
+    relatedInteraction,
+  );
 }

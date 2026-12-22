@@ -26,11 +26,19 @@ describe("Embed rendering", () => {
   it.each(viewModes)(
     "renders one visible footer without field controls in $label",
     async ({ mode, label }) => {
+      seedRelatedInteraction();
       const embed = evaluate(
         async ({ until, sleep, openNote, embedOf }, PEOPLE, mode) => {
           const view = await openNote(`${PEOPLE}/Ada Lovelace.md`, mode);
           const el = await embedOf(view, `${PEOPLE}/Ada Lovelace.md`);
-          await until(() => el.querySelector(".dataview"));
+          await until(
+            () =>
+              el
+                .querySelector(".dataview")
+                ?.textContent?.includes("2026-12-04 Form meeting"),
+            8000,
+            "the seeded related note to appear in Dataview",
+          );
           return (
             el && {
               mode: view.getMode(),
@@ -79,23 +87,8 @@ describe("Embed rendering", () => {
         });
     },
   );
-  it("finds a seeded related note through Dataview", () => {
-    seedRelatedInteraction();
-    expect
-      .soft(
-        evaluate(async ({ until, openNote, embedOf }, PEOPLE) => {
-          const view = await openNote(`${PEOPLE}/Ada Lovelace.md`, "preview");
-          const el = await embedOf(view, `${PEOPLE}/Ada Lovelace.md`);
-          return await until(() =>
-            el.innerText.includes("2026-12-04 Form meeting"),
-          );
-        }, PEOPLE),
-        "the footer query finds the seeded interaction",
-      )
-      .toBeTruthy();
-  });
   it("renders related results and leaves summary and actions in the panel", () => {
-    seedInteractions();
+    seedInteractions(false);
     const interactionEmbed = evaluate(
       async ({ until, find, openNote, embedOf, panelOf }, cliInteraction) => {
         const view = await openNote(cliInteraction, "preview");
@@ -265,26 +258,24 @@ describe("Fields panel", () => {
   it("reflects external frontmatter edits", () => {
     expect
       .soft(
-        evaluate(
-          async ({ app, until, find, note, openNote, panelOf }, PEOPLE) => {
-            const file = note(`${PEOPLE}/Ada Lovelace.md`);
-            const view = await openNote(file.path, "source");
-            await app.fileManager.processFrontMatter(
-              file,
-              (fm: Record<string, unknown>) => {
-                fm.last_name = "King";
-              },
-            );
-            return await until(
-              async () =>
-                find<HTMLInputElement>(
-                  await panelOf(view, file.path),
-                  '[data-field="last_name"] input',
-                ).value === "King",
-            );
-          },
-          PEOPLE,
-        ),
+        evaluate(async ({ app, until, note, openNote }, PEOPLE) => {
+          const file = note(`${PEOPLE}/Ada Lovelace.md`);
+          const view = await openNote(file.path, "source");
+          await app.fileManager.processFrontMatter(
+            file,
+            (fm: Record<string, unknown>) => {
+              fm.last_name = "King";
+            },
+          );
+          return await until(
+            () =>
+              view.contentEl.querySelector<HTMLInputElement>(
+                '.shelftype-panel [data-field="last_name"] input',
+              )?.value === "King",
+            8000,
+            "the last name field to reflect external frontmatter",
+          );
+        }, PEOPLE),
         "person: the panel follows a change made to frontmatter elsewhere",
       )
       .toBeTruthy();
@@ -484,31 +475,52 @@ describe("Panel folding and editing", () => {
     seedMulti();
     const folded = evaluate(
       async ({ app, openNote, panelOf, find, until }, multi, other) => {
-        const panel = await panelOf(await openNote(multi, "preview"), multi);
-        const heading = find(panel, ".shelftype-panel-heading");
-        if (!panel.classList.contains("is-collapsed")) heading.click();
-        await until(
-          () => find(panel, ".shelftype-panel-body").offsetHeight === 0,
-        );
-        const height = panel.offsetHeight;
-        const remembered = app.loadLocalStorage(
-          `shelftype-panel-fold-${multi}`,
-        ) as unknown;
-        const otherPanel = await panelOf(
-          await openNote(other, "preview"),
-          other,
-        );
-        const otherOpen =
-          find(otherPanel, ".shelftype-panel-body").offsetHeight > 0;
-        const reopened = await panelOf(await openNote(multi, "preview"), multi);
-        app.saveLocalStorage(`shelftype-panel-fold-${multi}`, null);
-        return {
-          heading: heading.innerText.trim(),
-          height: height < 60,
-          remembered,
-          otherOpen,
-          reopened: find(reopened, ".shelftype-panel-body").offsetHeight === 0,
-        };
+        const key = `shelftype-panel-fold-${multi}`;
+        try {
+          app.saveLocalStorage(key, null);
+          const panel = await panelOf(await openNote(multi, "preview"), multi);
+          const heading = find(panel, ".shelftype-panel-heading");
+          if (!panel.classList.contains("is-collapsed")) heading.click();
+          await until(
+            () =>
+              panel.classList.contains("is-collapsed") &&
+              panel.offsetHeight > 0 &&
+              find(panel, ".shelftype-panel-body").offsetHeight === 0,
+            8000,
+            "the panel to fold",
+          );
+          const caption = heading.innerText.trim();
+          const height = panel.offsetHeight;
+          const remembered = app.loadLocalStorage(key) as unknown;
+          const otherPanel = await panelOf(
+            await openNote(other, "preview"),
+            other,
+          );
+          const otherOpen =
+            find(otherPanel, ".shelftype-panel-body").offsetHeight > 0;
+          const view = await openNote(multi, "preview");
+          const reopened = await until(
+            async () => {
+              const current = await panelOf(view, multi);
+              return (
+                current.isConnected &&
+                current.offsetHeight > 0 &&
+                current.classList.contains("is-collapsed")
+              );
+            },
+            8000,
+            "the reopened panel to render folded",
+          );
+          return {
+            heading: caption,
+            height: height < 60,
+            remembered,
+            otherOpen,
+            reopened,
+          };
+        } finally {
+          app.saveLocalStorage(key, null);
+        }
       },
       multi,
       `${PEOPLE}/Ada Lovelace.md`,

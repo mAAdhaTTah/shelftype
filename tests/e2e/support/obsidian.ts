@@ -82,16 +82,22 @@ export const sleep = (ms: number) =>
   new Promise(resolve => setTimeout(resolve, ms));
 export const waitFor = async <T>(label: string, fn: () => T, ms = 8000) => {
   const end = Date.now() + ms;
-  let lastError: unknown;
   for (;;) {
+    let lastError: unknown;
+    let lastValue: T | undefined;
     try {
-      const value = fn();
-      if (value) return value;
+      lastValue = fn();
+      if (lastValue) return lastValue;
     } catch (error) {
       lastError = error;
     }
     if (Date.now() > end)
-      throw new Error(`Timed out waiting for ${label}`, { cause: lastError });
+      throw new Error(
+        lastError === undefined
+          ? `Timed out waiting for ${label}. Last value: ${String(lastValue)}`
+          : `Timed out waiting for ${label}`,
+        { cause: lastError },
+      );
     await sleep(150);
   }
 };

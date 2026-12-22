@@ -4,14 +4,17 @@ import { reserve } from "./support/fixtures";
 
 const TYPES = ["Daily", "Interaction", "Person", "Web", "Weekly"];
 
-describe("Settings", () => {
+describe("Settings type discovery", () => {
   it("lists types with icons and exposes them to search", () => {
     const { shown, found } = evaluate(async ({ openSettings }) => {
       const settings = await openSettings();
       try {
         return {
           shown: settings.shown(),
-          found: await settings.search("interaction"),
+          found: await settings.search(
+            "interaction",
+            /Shelftype\s+Interaction/,
+          ),
         };
       } finally {
         settings.close();
@@ -20,6 +23,7 @@ describe("Settings", () => {
     expect(shown).toEqual({
       headings: ["Defined types"],
       types: TYPES,
+      icons: TYPES,
       problems: [],
       empty: false,
     });
@@ -29,7 +33,7 @@ describe("Settings", () => {
   it("updates type rows and diagnostics while the tab is open", () => {
     const gizmo = "_meta/types/gizmo";
     reserve(gizmo);
-    const { added, found, removed } = evaluate(
+    const { added, found, iconless, removed } = evaluate(
       async ({ app, until, openSettings }, gizmo) => {
         const settings = await openSettings();
         try {
@@ -41,12 +45,29 @@ describe("Settings", () => {
           const added = await until(
             () => settings.shown().types.includes("Gizmo") && settings.shown(),
           );
-          const found = await settings.search("gizmo");
+          const found = await settings.search("gizmo", /Shelftype\s+Gizmo/);
+          const file = app.vault.getFileByPath(`${gizmo}/type.md`)!;
+          await app.vault.modify(
+            file,
+            (await app.vault.read(file)).replace("icon: wrench\n", ""),
+          );
+          const iconless = await until(
+            () => {
+              const shown = settings.shown();
+              return (
+                shown.types.includes("Gizmo") &&
+                !shown.icons.includes("Gizmo") &&
+                shown
+              );
+            },
+            8000,
+            "the iconless type to keep its row",
+          );
           await app.vault.delete(app.vault.getAbstractFileByPath(gizmo)!, true);
           const removed = await until(
             () => !settings.shown().types.includes("Gizmo") && settings.shown(),
           );
-          return { added, found, removed };
+          return { added, found, iconless, removed };
         } finally {
           settings.close();
         }
@@ -58,64 +79,133 @@ describe("Settings", () => {
       .toEqual({
         headings: ["Defined types", "Problems"],
         types: ["Daily", "Gizmo", "Interaction", "Person", "Web", "Weekly"],
+        icons: ["Daily", "Gizmo", "Interaction", "Person", "Web", "Weekly"],
         problems: ["_meta/types/gizmo/type.md:6"],
         empty: false,
       });
+    expect.soft(iconless).toEqual({
+      ...added,
+      icons: TYPES,
+      problems: ["_meta/types/gizmo/type.md:5"],
+    });
     expect.soft(found, "settings search finds it").toMatch(/Shelftype\s+Gizmo/);
     expect
       .soft(removed, "deleting it takes it and its problem out of the tab")
       .toEqual({
         headings: ["Defined types"],
         types: TYPES,
+        icons: TYPES,
         problems: [],
         empty: false,
       });
   });
+});
 
-  it("saves folder edits while typing and reloads types on blur", () => {
-    const result = evaluate(
-      async ({ app, sleep, until, type, find, openSettings }) => {
-        const plugin = app.plugins.plugins.shelftype;
-        const settings = await openSettings();
-        const input = find<HTMLInputElement>(settings.el, "input");
-        const saved = async () =>
-          ((await plugin.loadData()) as { typesFolder: string }).typesFolder;
-        try {
-          type(input, "_meta/no-such");
-          await sleep(300);
-          const whileTyping = {
-            saved: await saved(),
-            types: plugin.registry.all().length,
+describe("Settings types folder", () => {
+  it.each(["blur", "tab close"] as const)(
+    "persists typing and reloads on %s",
+    trigger => {
+      const result = evaluate(
+        async ({ app, until, type, find, openSettings }, trigger) => {
+          const plugin = app.plugins.plugins.shelftype;
+          const original = plugin.settings.typesFolder;
+          let settings = await openSettings();
+          const input = () => find<HTMLInputElement>(settings.el, "input");
+          const saved = async () =>
+            ((await plugin.loadData()) as { typesFolder: string } | null)
+              ?.typesFolder;
+          const change = async (
+            value: string,
+            expected: string,
+            count: number,
+          ) => {
+            const field = input();
+            type(field, value);
+            await until(
+              async () => (await saved()) === expected,
+              8000,
+              `persisted types folder ${expected}`,
+            );
+            const before = plugin.registry.all().length;
+            if (trigger === "blur")
+              field.dispatchEvent(
+                new FocusEvent("focusout", { bubbles: true }),
+              );
+            else settings.close();
+            await until(
+              () => plugin.registry.all().length === count,
+              8000,
+              `registry to reload on ${trigger}`,
+            );
+            if (trigger === "tab close") settings = await openSettings();
+            await until(
+              () => settings.shown().empty === (count === 0),
+              8000,
+              "the Settings type list to update",
+            );
+            return { before, empty: settings.shown().empty };
           };
-          input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-          await until(() => plugin.registry.all().length === 0);
-          const afterLeaving = { empty: settings.shown().empty };
-          type(input, "  ");
-          await sleep(300);
-          settings.close();
-          await until(() => plugin.registry.all().length > 0);
-          return {
-            whileTyping,
-            afterLeaving,
-            cleared: {
-              saved: await saved(),
-              types: plugin.registry.all().length,
-            },
-          };
-        } finally {
-          settings.close();
-          if (plugin.settings.typesFolder !== "_meta/types") {
-            plugin.settings.typesFolder = "_meta/types";
+          try {
+            return {
+              missing: await change("_meta/no-such", "_meta/no-such", 0),
+              cleared: await change("  ", "_meta/types", 5),
+            };
+          } finally {
+            settings.close();
+            plugin.settings.typesFolder = original;
             await plugin.saveSettings();
             await plugin.registry.load();
           }
-        }
-      },
-    );
-    expect(result).toEqual({
-      whileTyping: { saved: "_meta/no-such", types: 5 },
-      afterLeaving: { empty: true },
-      cleared: { saved: "_meta/types", types: 5 },
+        },
+        trigger,
+      );
+      expect(result).toEqual({
+        missing: { before: 5, empty: true },
+        cleared: { before: 0, empty: false },
+      });
+    },
+  );
+});
+
+describe("Settings automatic type application", () => {
+  it("persists the Apply types toggle and shows its saved state when reopened", () => {
+    const result = evaluate(async ({ app, until, openSettings, find }) => {
+      const plugin = app.plugins.plugins.shelftype;
+      const original = plugin.settings.applyOnCreate;
+      let settings = await openSettings();
+      const toggle = () => {
+        const row = [...settings.el.querySelectorAll(".setting-item")].find(
+          row =>
+            row.querySelector(".setting-item-name")?.textContent ===
+            "Apply types to new notes",
+        );
+        if (!row) throw new Error("Missing Apply types setting");
+        return find(row, ".checkbox-container");
+      };
+      try {
+        const before = toggle().classList.contains("is-enabled");
+        toggle().click();
+        await until(
+          async () =>
+            ((await plugin.loadData()) as { applyOnCreate: boolean } | null)
+              ?.applyOnCreate === !original,
+          8000,
+          "Apply types toggle to persist",
+        );
+        settings.close();
+        settings = await openSettings();
+        return {
+          before,
+          reopened: toggle().classList.contains("is-enabled"),
+          original,
+        };
+      } finally {
+        settings.close();
+        plugin.settings.applyOnCreate = original;
+        await plugin.saveSettings();
+      }
     });
+    expect(result.before).toBe(result.original);
+    expect(result.reopened).toBe(!result.original);
   });
 });
