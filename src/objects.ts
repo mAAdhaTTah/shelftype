@@ -92,8 +92,11 @@ export interface CreateOptions {
 
 const momentFactory = moment as unknown as MomentFactory;
 
-// Older Obsidian installers ship an Electron without Symbol.dispose. Use the
-// symbol esbuild's lowered `using` falls back to, so claims still dispose.
+// Obsidian installers before Electron 35 (the 1.9 installers of mid-2025)
+// have no Symbol.dispose. A higher minAppVersion can't exclude them: it checks
+// the app, which updates itself, while Electron only changes when the user
+// downloads a new installer. Fill in the symbol esbuild's lowered `using`
+// falls back to, so claims still dispose there.
 (Symbol as { dispose?: symbol }).dispose ??= Symbol.for("Symbol.dispose");
 
 /** Everything Shelftype does to notes: resolve their types, create, apply. */
