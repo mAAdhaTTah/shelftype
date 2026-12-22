@@ -119,6 +119,8 @@ export default class ShelftypePlugin extends Plugin {
       },
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
+    // Notes shown inside something else: hover previews, embeds, canvas.
+    this.registerMarkdownPostProcessor((_el, ctx) => this.embeds.onRender(ctx));
     const settingTab = new ShelftypeSettingTab(this.app, this);
     this.addSettingTab(settingTab);
     // Settings search indexes the tab's definitions, which list the types.

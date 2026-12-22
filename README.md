@@ -123,7 +123,8 @@ should. Each problem gives the file and line, what is wrong, and the fix.
   then hands the note to Templater. Without Templater it warns and leaves the
   tags in place.
 - **Dataview** and similar query blocks work inside a header or footer, and
-  see the note they are shown on as the current note.
+  see the note they are shown on as the current note. That holds in a hover
+  preview, an embed or a canvas card too.
 - **Other plugins and scripts** type a note they created with
   `app.plugins.plugins.shelftype.api.applyType(file, type, options)`. The
   Google Calendar plugin's event-note template can pass the event's values

@@ -35,8 +35,13 @@ beforeEach(() => {
   ob("dev:errors", "clear");
   return () => {
     evaluate(
-      async ({ app, until, closeModals, note }, paths, originals) => {
+      async (
+        { app, until, closeModals, closePreviews, note },
+        paths,
+        originals,
+      ) => {
         await closeModals();
+        await closePreviews();
         for (const path of paths) {
           const file = app.vault.getAbstractFileByPath(path);
           if (file) await app.vault.delete(file, true);
@@ -122,8 +127,8 @@ const relatedInteraction: Fixture = [
 export function seedDaily(day: number) {
   seed([daily(day), { date: `2026-12-0${day}`, tags: ["daily"] }]);
 }
-export function seedPerson(fields: Record<string, unknown> = {}) {
-  seed([person[0], { ...person[1], ...fields }]);
+export function seedPerson(fields: Record<string, unknown> = {}, body = "") {
+  seed([person[0], { ...person[1], ...fields }, body]);
 }
 export function seedCliPerson() {
   seed(cliPerson);
