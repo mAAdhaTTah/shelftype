@@ -6,6 +6,7 @@ import {
   frontmatter,
   body,
   ob,
+  waitFor,
   read,
   vault,
 } from "./support/obsidian";
@@ -264,5 +265,173 @@ describe("Removing a type from the CLI", () => {
       /^Error: type: Launch post\.md is not a person note/,
     );
     expect(read(note)).toBe(seeded);
+  });
+});
+
+describe("Creating a note as several types from the form", () => {
+  it("offers every other type but periodic ones, mixins first", () => {
+    expect(
+      evaluate(async ({ closeModals, openForm }) => {
+        const form = await openForm("shelftype:new-interaction");
+        const offered = [
+          ...form.modal.querySelectorAll<HTMLInputElement>("[data-type]"),
+        ].map(box => box.dataset.type);
+        await closeModals();
+        return offered;
+      }),
+    ).toEqual(["web", "person"]);
+  });
+
+  it("asks for a chosen type's form fields and saves the note as both types", () => {
+    const path = `${INTERACTIONS}/2026-12-21 Launch.md`;
+    reserve(path);
+    const labels = evaluate(async ({ app, until, openForm, find, type }) => {
+      const form = await openForm("shelftype:new-interaction");
+      find(form.modal, '[data-type="web"]').click();
+      const labels = [
+        ...form.modal.querySelectorAll<HTMLElement>(
+          "[data-field] .shelftype-field-label",
+        ),
+      ].map(el => el.innerText);
+      type(form.input("title"), "Launch");
+      type(form.input("date"), "2026-12-21");
+      type(form.input("slug"), "launch");
+      await form.save();
+      await until(
+        () => app.workspace.getActiveFile()?.basename === "2026-12-21 Launch",
+      );
+      return labels;
+    });
+    expect
+      .soft(labels, "interaction's form fields, then web's")
+      .toEqual([
+        "Title *",
+        "Date *",
+        "Participants",
+        "Venue",
+        "Summary",
+        "Slug",
+        "Description",
+        "Published at",
+        "Updated at",
+        "Share",
+      ]);
+    expect.soft(frontmatter(path)).toEqual({
+      date: "2026-12-21",
+      title: "Launch",
+      tags: ["inbox", "interaction", "web"],
+      slug: "launch",
+      // A form's checkbox always has a value.
+      share: false,
+    });
+  });
+
+  it("keeps what was typed while a type is ticked off and on again", () => {
+    expect(
+      evaluate(async ({ closeModals, openForm, find, type }) => {
+        const form = await openForm("shelftype:new-interaction");
+        const web = find(form.modal, '[data-type="web"]');
+        type(form.input("title"), "Launch");
+        web.click();
+        type(form.input("slug"), "launch");
+        web.click();
+        const hidden = form.modal.querySelector('[data-field="slug"]') === null;
+        web.click();
+        const values = {
+          hidden,
+          title: form.input("title").value,
+          slug: form.input("slug").value,
+        };
+        await closeModals();
+        return values;
+      }),
+    ).toEqual({ hidden: true, title: "Launch", slug: "launch" });
+  });
+});
+
+describe("Removing a type with the command", () => {
+  const note = "Launch post.md";
+
+  /** Opens the note and picks the type in the command's type picker. */
+  function runCommand(label: string) {
+    evaluate(
+      async ({ app, until, openNote }, note, label) => {
+        await openNote(note, "source");
+        app.commands.executeCommandById("shelftype:remove-type");
+        const item = await until(() =>
+          [...document.querySelectorAll<HTMLElement>(".suggestion-item")].find(
+            el => el.innerText.trim() === label,
+          ),
+        );
+        item.click();
+      },
+      note,
+      label,
+    );
+  }
+
+  /** Clicks a button in the confirmation that removing a type asks for. */
+  function answer(button: string) {
+    return evaluate(async ({ until }, button) => {
+      const modal = await until(() =>
+        document.querySelector<HTMLElement>(".modal.shelftype-remove-type"),
+      );
+      const text = modal.querySelector("p")?.innerText;
+      [...modal.querySelectorAll<HTMLButtonElement>("button")]
+        .find(b => b.innerText === button)!
+        .click();
+      await until(() => !modal.isConnected);
+      return text;
+    }, button);
+  }
+
+  const withSlug =
+    "---\ntags: [inbox, interaction, web]\ntitle: Launch\nslug: launch\n---\n";
+
+  it("keeps the type's own values when asked to", async () => {
+    seedNote(note, withSlug);
+    runCommand("Web");
+    expect(answer("Keep value")).toBe(
+      "Only web defines slug. Keep its value in the note, or delete it?",
+    );
+    await waitFor("the web tag to go", () =>
+      frontmatter(note).tags.includes("web") ? undefined : true,
+    );
+    expect(frontmatter(note)).toEqual({
+      tags: ["inbox", "interaction"],
+      title: "Launch",
+      slug: "launch",
+    });
+  });
+
+  it("deletes the type's own values when asked to", async () => {
+    seedNote(note, withSlug);
+    runCommand("Web");
+    answer("Delete value");
+    await waitFor("the web tag to go", () =>
+      frontmatter(note).tags.includes("web") ? undefined : true,
+    );
+    expect(frontmatter(note)).toEqual({
+      tags: ["inbox", "interaction"],
+      title: "Launch",
+    });
+  });
+
+  it("removes a type with no values of its own without asking", async () => {
+    seedNote(note, "---\ntags: [interaction, web]\ntitle: Launch\n---\n");
+    runCommand("Web");
+    await waitFor("the web tag to go", () =>
+      frontmatter(note).tags.includes("web") ? undefined : true,
+    );
+    expect
+      .soft(
+        evaluate(() => document.querySelector(".shelftype-remove-type")),
+        "no confirmation",
+      )
+      .toBeNull();
+    expect(frontmatter(note)).toEqual({
+      tags: ["interaction"],
+      title: "Launch",
+    });
   });
 });

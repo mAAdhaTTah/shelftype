@@ -276,3 +276,16 @@
   cursor: var(--cursor);
   white-space: pre-line;
 }
+
+/* The creation dialog's choice of other types for the note. */
+.shelftype-form-type-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--size-4-1) var(--size-4-3);
+}
+.shelftype-form-type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
