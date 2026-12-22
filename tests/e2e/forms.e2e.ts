@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   evaluate,
+  obReadOnly,
   waitFor,
   sleep,
   frontmatter,
@@ -225,5 +226,26 @@ describe("Automatic type application", () => {
         "a new note that already has content is left alone",
       )
       .toEqual("already has content");
+  });
+  it("leaves a note deleted just after it is created alone", () => {
+    // Apply-on-create waits for a new note's creator before reading it, so
+    // deletions land on either side of that read.
+    const paths = Array.from(
+      { length: 40 },
+      (_, i) => `${INTERACTIONS}/Deleted at once ${i}.md`,
+    );
+    reserve(...paths);
+    evaluate(async ({ app, sleep }, paths) => {
+      for (const [i, path] of paths.entries()) {
+        const file = await app.vault.create(path, "");
+        await sleep(190 + (i % 20));
+        await app.vault.delete(file);
+      }
+      await sleep(1000);
+    }, paths);
+    expect(
+      obReadOnly("dev:errors"),
+      "no error from reading a deleted note",
+    ).toMatch(/^No errors/);
   });
 });
