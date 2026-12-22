@@ -114,6 +114,106 @@ export function embedOf(view: MarkdownView, path: string, position = "footer") {
     );
   });
 }
+/** The internals of a hover preview that tests reach for. */
+interface Preview {
+  hoverEl: HTMLElement;
+  hide(): void;
+  embed?: {
+    containerEl: HTMLElement;
+    showEditor(): void;
+    showPreview(): void;
+  };
+}
+const previews = new Map<Preview, HTMLElement>();
+
+/**
+ * Hovers a link from the active note and returns its preview once the note
+ * is rendered in it. Nothing hovers in a test, so a preview would hide at
+ * once: it is kept open, from the moment Obsidian makes it, until
+ * `closePreviews`.
+ */
+export async function hoverPreview(linktext: string) {
+  const view = markdownView(app.workspace.getLeaf(false));
+  const parent = view as unknown as { hoverPopover: Preview | null };
+  parent.hoverPopover = null;
+  let preview: Preview | null = null;
+  Object.defineProperty(parent, "hoverPopover", {
+    configurable: true,
+    get: () => preview,
+    set: (value: Preview | null) => {
+      if (value && !preview) {
+        preview = value;
+        value.hide = () => {};
+      }
+    },
+  });
+  const target = document.body.createDiv({ text: linktext });
+  try {
+    app.workspace.trigger("hover-link", {
+      event: new MouseEvent("mouseover", { ctrlKey: true, metaKey: true }),
+      source: "preview",
+      hoverParent: view,
+      targetEl: target,
+      linktext,
+      sourcePath: view.file?.path ?? "",
+    });
+    const shown = await until(
+      () => preview,
+      8000,
+      `a hover preview of ${linktext}`,
+    );
+    previews.set(shown, target);
+    await until(
+      () => shown.embed?.containerEl.querySelector(".markdown-preview-sizer"),
+      8000,
+      `the hover preview of ${linktext} to render`,
+    );
+    return shown as Preview & { embed: NonNullable<Preview["embed"]> };
+  } finally {
+    delete (parent as { hoverPopover?: unknown }).hoverPopover;
+    parent.hoverPopover = null;
+    if (!preview) target.remove();
+  }
+}
+export async function closePreviews() {
+  for (const [preview, target] of previews) {
+    delete (preview as { hide?: unknown }).hide;
+    preview.hide();
+    target.remove();
+    await until(() => !preview.hoverEl.isConnected);
+  }
+  previews.clear();
+}
+
+/** A note shown inside another: its header and footer, and where they are. */
+export function embedded(embedEl: HTMLElement) {
+  const parts = (scope: HTMLElement | null) => {
+    if (!scope) return null;
+    const own = [...scope.querySelectorAll<HTMLElement>(".shelftype-embed")]
+      // Not those of a note embedded in this one.
+      .filter(el => el.parentElement?.closest(".markdown-embed") === embedEl);
+    const part = (position: string) => {
+      const els = own.filter(el => el.dataset.position === position);
+      const el = els[0];
+      return (
+        el && {
+          count: els.length,
+          parent: el.parentElement?.classList[0],
+          last: el.parentElement?.lastElementChild === el,
+          sections: [
+            ...el.querySelectorAll<HTMLElement>(".shelftype-embed-section"),
+          ].map(s => s.dataset.type),
+          text: el.innerText.trim(),
+        }
+      );
+    };
+    return { header: part("header") ?? null, footer: part("footer") ?? null };
+  };
+  const reading = embedEl.querySelector<HTMLElement>(".markdown-preview-sizer");
+  const editing = embedEl.querySelector<HTMLElement>(".cm-sizer");
+  return { reading: parts(reading), editing: parts(editing) };
+}
+
 export function panelOf(view: MarkdownView, path: string) {
   return until(() =>
     view.contentEl.querySelector<HTMLElement>(

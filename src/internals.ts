@@ -2,7 +2,13 @@
  * The few places Shelftype reaches past Obsidian's public API, typed and kept
  * in one file so they are easy to find when one of them moves.
  */
-import type { App, Events, TAbstractFile, TFile } from "obsidian";
+import type {
+  App,
+  Events,
+  MarkdownPostProcessorContext,
+  TAbstractFile,
+  TFile,
+} from "obsidian";
 
 interface PeriodicNotesPeriod {
   enabled?: boolean;
@@ -70,6 +76,18 @@ export function templaterBusy(app: App): Promise<void> | undefined {
       resolve();
     });
   });
+}
+
+/**
+ * The element a markdown post-processor's rendering goes into: for a whole
+ * note, its `.markdown-preview-sizer`. The context carries it, but the
+ * public API does not declare it.
+ */
+export function renderContainer(
+  ctx: MarkdownPostProcessorContext,
+): HTMLElement | undefined {
+  const el = (ctx as { containerEl?: unknown }).containerEl;
+  return el instanceof HTMLElement ? el : undefined;
 }
 
 /** Whether Obsidian has a command with this ID. */

@@ -205,6 +205,10 @@
   margin-top: 0;
   padding-bottom: 30vh;
 }
+/* A note edited inside something else does not scroll past its end. */
+.markdown-embed .cm-sizer.shelftype-has-footer > .shelftype-footer {
+  padding-bottom: 0;
+}
 
 /* A type's icon beside its name in the settings tab. */
 .shelftype-type-icon {

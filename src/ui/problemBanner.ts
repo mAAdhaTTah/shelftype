@@ -8,7 +8,7 @@ import { App, MarkdownView, Component } from "obsidian";
 import type { Problem } from "../core/schema";
 import type { TypeRegistry } from "../registry";
 import { goToLine } from "./problemList";
-import { viewSlot } from "./slot";
+import { viewSlot } from "./embed";
 
 interface Mounted {
   key: string;

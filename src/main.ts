@@ -137,6 +137,8 @@ export default class ShelftypePlugin extends Plugin {
       },
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
+    // Notes shown inside something else: hover previews, embeds, canvas.
+    this.registerMarkdownPostProcessor((_el, ctx) => this.embeds.onRender(ctx));
     this.banner = this.addChild(new ProblemBanner(this.app, this.registry));
     // Loaded before the first reload, so it takes what is there as known.
     this.addChild(
