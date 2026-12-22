@@ -66,6 +66,19 @@ export function evaluate<Args extends Data[], Result>(
   `) as Awaited<Result>;
 }
 
+/**
+ * Runs `fn` with Obsidian's timers a minute slow, as in a window left in the
+ * background. Wait with `waitFor` inside it: in-page waits use timers.
+ */
+export async function withSlowTimers<T>(fn: () => Promise<T>): Promise<T> {
+  evaluate(({ slowTimers }) => slowTimers());
+  try {
+    return await fn();
+  } finally {
+    evaluate(({ restoreTimers }) => restoreTimers());
+  }
+}
+
 export const read = (path: string) => readFileSync(join(vault, path), "utf8");
 export const frontmatter = (path: string) => {
   const match = /^---\n([\s\S]*?)\n---\n?/.exec(read(path));

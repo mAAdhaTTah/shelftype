@@ -6,6 +6,7 @@ import {
   waitFor,
   frontmatter,
   body,
+  withSlowTimers,
 } from "./support/obsidian";
 import { reserve } from "./support/fixtures";
 
@@ -110,7 +111,25 @@ describe("Type definition lifecycle", () => {
       )
       .toBeTruthy();
   });
+  it("loads a type written while Obsidian is in the background", async () => {
+    reserve("_meta/types/gizmo");
+    await withSlowTimers(async () => {
+      evaluate(async ({ app }) => {
+        await app.vault.createFolder("_meta/types/gizmo");
+        await app.vault.create(
+          "_meta/types/gizmo/type.md",
+          '---\nfolder: objects/gizmos\nfilename: "{{name}}"\nfields:\n  - name: name\n    required: true\n---\n',
+        );
+      });
+      await waitFor("the gizmo type to load with slow timers", () =>
+        evaluate(
+          ({ app }) => !!app.plugins.plugins.shelftype.registry.get("gizmo"),
+        ),
+      );
+    });
+  });
 });
+
 describe("Type discovery and reference", () => {
   it("prints the format reference", () => {
     const docs = obReadOnly("shelftype:docs");
