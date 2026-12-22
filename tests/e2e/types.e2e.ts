@@ -21,12 +21,12 @@ describe("Type definition lifecycle", () => {
       );
     }, gadget);
     await waitFor("the gadget command to register", () =>
-      obReadOnly("help", "shelftype:new:gadget").includes("field.name=<text>"),
+      obReadOnly("help", "shelftype:new:gadget").includes("values.name=<text>"),
     );
     expect
       .soft(
         obReadOnly("help", "shelftype:new:gadget").includes(
-          "field.name=<text>",
+          "values.name=<text>",
         ) &&
           evaluate(({ app }) => {
             return !!app.commands.commands["shelftype:new-gadget"];
@@ -48,13 +48,13 @@ describe("Type definition lifecycle", () => {
     }, gadget);
     await waitFor("the weight flag to register", () =>
       obReadOnly("help", "shelftype:new:gadget").includes(
-        "field.weight=<number>",
+        "values.weight=<number>",
       ),
     );
     expect
       .soft(
         obReadOnly("help", "shelftype:new:gadget").includes(
-          "field.weight=<number>",
+          "values.weight=<number>",
         ),
         "editing type.md changes the command's flags" +
           ": " +
@@ -64,7 +64,7 @@ describe("Type definition lifecycle", () => {
     expect
       .soft(
         [
-          ob("shelftype:new:gadget", "field.name=Widget", "field.weight=2.5"),
+          ob("shelftype:new:gadget", "values.name=Widget", "values.weight=2.5"),
           frontmatter("objects/gadgets/Widget.md"),
         ],
         "the changed type creates objects with the new field",
@@ -84,7 +84,7 @@ describe("Type definition lifecycle", () => {
         );
       }),
     );
-    ob("shelftype:new:gadget", "field.name=Gizmo");
+    ob("shelftype:new:gadget", "values.name=Gizmo");
     expect
       .soft(
         body("objects/gadgets/Gizmo.md").trim(),
@@ -211,11 +211,11 @@ describe("Type authoring", () => {
         ],
       ]);
     await waitFor("the book command to register", () =>
-      obReadOnly("help", "shelftype:new:book").includes("field.author=<text>"),
+      obReadOnly("help", "shelftype:new:book").includes("values.author=<text>"),
     );
     expect
       .soft(
-        ob("shelftype:new:book", "field.author=Ada", "field.title=Notes"),
+        ob("shelftype:new:book", "values.author=Ada", "values.title=Notes"),
         "and it creates objects straight away",
       )
       .toEqual("objects/books/Ada - Notes.md");

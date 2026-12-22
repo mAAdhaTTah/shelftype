@@ -63,7 +63,7 @@ From that folder you get:
 
 - A **New interaction** command that opens a form and creates the note at
   `objects/interactions/<date> <title>.md`, tagged `inbox` and `interaction`.
-- `obsidian shelftype:new:interaction field.title=... field.participants=...`, which does
+- `obsidian shelftype:new:interaction values.title=... values.participants=...`, which does
   the same with no form.
 - A fields panel on every interaction, where the note's properties sit, in
   reading view and in the editor: the same form, filled in, saving as you
@@ -94,9 +94,9 @@ obsidian shelftype                        # what Shelftype is, and the types
 obsidian shelftype:types                  # the types, their folders and fields
 obsidian shelftype:types format=json      # every type's full schema
 obsidian shelftype:describe type=person   # one type, with an example command
-obsidian shelftype:new:person field.first_name=Ada field.last_name=Lovelace \
-  field.emails=ada@example.com,countess@example.com
-obsidian shelftype:apply:interaction path=Inbox/Call.md field.title=Call  # type a note
+obsidian shelftype:new:person values.first_name=Ada values.last_name=Lovelace \
+  values.emails=ada@example.com,countess@example.com
+obsidian shelftype:apply:interaction path=Inbox/Call.md values.title=Call  # type a note
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
 obsidian shelftype:docs                   # the type-definition format
@@ -104,7 +104,7 @@ obsidian shelftype:docs                   # the type-definition format
 
 Each type has its own `shelftype:new:<type>` and `shelftype:apply:<type>`
 commands, so `obsidian help` shows that type's real flags. Each field is a
-`field.<name>` flag, apart from options such as `open`, so a field can have
+`values.<name>` flag, apart from options such as `open`, so a field can have
 any name. Lists take comma-separated items or a JSON array;
 objects and lists of objects take JSON; links take a note name. The command
 prints the path of the new note, or a line starting `Error:`.

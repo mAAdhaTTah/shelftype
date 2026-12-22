@@ -313,10 +313,10 @@ describe("Applying a type from the CLI", () => {
       ob(
         "shelftype:apply:interaction",
         "path=Cli target.md",
-        "field.event-id=evt_apply",
-        "field.date=2026-12-21",
-        "field.title=Planning sync",
-        "field.summary=From the calendar",
+        "values.event-id=evt_apply",
+        "values.date=2026-12-21",
+        "values.title=Planning sync",
+        "values.summary=From the calendar",
       ),
     ).toBe(eventNote);
     expect(Object.entries(frontmatter(eventNote))).toEqual(eventFrontmatter);
@@ -331,7 +331,7 @@ describe("Applying a type from the CLI", () => {
       ob(
         "shelftype:apply:interaction",
         "path=Cli bad.md",
-        "field.title=x",
+        "values.title=x",
         "location=elsewhere",
       ),
     ).toMatch(/^Error: location: expected one of move, rename, keep/);

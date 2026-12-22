@@ -257,7 +257,7 @@ saved again; cancelling resolves with `cancelled: true` and changes nothing.
 While the form is open, applying a type to new notes leaves the note alone.
 
 The CLI does the same without a form:
-`obsidian shelftype:apply:<type> path=<note> field.title=…`, with the options
+`obsidian shelftype:apply:<type> path=<note> values.title=…`, with the options
 above as flags of the same names.
 
 ## The fields panel
@@ -361,8 +361,9 @@ type from a note.
 ## The CLI's value formats
 
 Fields are given to `shelftype:new:<type>` and `shelftype:apply:<type>` as
-`field.<name>` flags, such as `field.first_name=Ada`, so they never clash
-with the commands' own options. A field given by its bare name is an error.
+`values.<name>` flags, such as `values.first_name=Ada`, so they never clash
+with the commands' own options. A field given by its bare name is an error. The prefix matches the `values`
+option of `applyType`.
 
 The CLI passes every flag as a string, so each field type has a convention.
 `obsidian shelftype:describe type=<name>` shows them for a given type.

@@ -44,11 +44,11 @@ describe("CLI discovery", () => {
     }
     const personHelp = obReadOnly("help", "shelftype:new:person");
     for (const flag of [
-      "field.first_name=<text>",
+      "values.first_name=<text>",
       "(required)",
-      "field.birthday=<YYYY-MM-DD>",
-      "field.emails=",
-      "field.phone_numbers=",
+      "values.birthday=<YYYY-MM-DD>",
+      "values.emails=",
+      "values.phone_numbers=",
     ]) {
       expect.soft(personHelp).toContain(flag);
     }
@@ -85,23 +85,23 @@ describe("CLI creation", () => {
     reserve(`${PEOPLE}/Cli Person.md`);
     const out = ob(
       "shelftype:new:person",
-      "field.first_name=Cli",
-      "field.last_name=Person",
-      "field.birthday=1990-01-02",
-      'field.phone_numbers=[{"type":"mobile","number":"555-0100"}]',
-      'field.addresses=["1 Main St, Springfield"]',
-      "field.company=Acme",
-      "field.emails=cli@example.com,cli2@example.com",
-      "field.facebook=fb",
-      "field.github=gh",
-      "field.image=cli.png",
-      "field.job_title=Tester",
-      "field.linkedin=li",
-      "field.location=Earth",
-      "field.twitter=tw",
-      "field.circles=Friends,Family",
-      "field.outreaches=Autumn drive",
-      "field.websites=https://example.com",
+      "values.first_name=Cli",
+      "values.last_name=Person",
+      "values.birthday=1990-01-02",
+      'values.phone_numbers=[{"type":"mobile","number":"555-0100"}]',
+      'values.addresses=["1 Main St, Springfield"]',
+      "values.company=Acme",
+      "values.emails=cli@example.com,cli2@example.com",
+      "values.facebook=fb",
+      "values.github=gh",
+      "values.image=cli.png",
+      "values.job_title=Tester",
+      "values.linkedin=li",
+      "values.location=Earth",
+      "values.twitter=tw",
+      "values.circles=Friends,Family",
+      "values.outreaches=Autumn drive",
+      "values.websites=https://example.com",
     );
     expect
       .soft(out, "person: prints the new path")
@@ -141,12 +141,12 @@ describe("CLI creation", () => {
     reserve(cliInteraction);
     const out = ob(
       "shelftype:new:interaction",
-      "field.event-id=evt_123",
-      "field.date=2026-12-03",
-      "field.title=1:1 Cli Person",
-      "field.venue=google-meet",
-      "field.summary=Talked about types",
-      "field.participants=Cli Person,Ada Lovelace",
+      "values.event-id=evt_123",
+      "values.date=2026-12-03",
+      "values.title=1:1 Cli Person",
+      "values.venue=google-meet",
+      "values.summary=Talked about types",
+      "values.participants=Cli Person,Ada Lovelace",
     );
     expect
       .soft(out, "interaction: prints the new path")
@@ -202,12 +202,12 @@ describe("CLI creation", () => {
       "open modals after the command",
     ).toBe(0);
   });
-  it("asks for field.<name> when a field is given by its bare name", () => {
+  it("asks for values.<name> when a field is given by its bare name", () => {
     expect(
-      ob("shelftype:new:interaction", "field.title=x", "venue=zoom"),
+      ob("shelftype:new:interaction", "values.title=x", "venue=zoom"),
       "a bare field name is refused, not dropped",
     ).toBe(
-      "Error: venue: fields are given as field.<name> flags. Write field.venue=… instead.\nRun shelftype:describe type=interaction for every field's format and an example.",
+      "Error: venue: fields are given as values.<name> flags. Write values.venue=… instead.\nRun shelftype:describe type=interaction for every field's format and an example.",
     );
   });
   it("reports an invalid selection by field name", () => {
@@ -215,8 +215,8 @@ describe("CLI creation", () => {
       .soft(
         ob(
           "shelftype:new:interaction",
-          "field.title=x",
-          "field.venue=skype",
+          "values.title=x",
+          "values.venue=skype",
         ).startsWith(
           "Error: venue: expected one of google-meet, zoom, in-person, call",
         ),

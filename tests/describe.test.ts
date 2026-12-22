@@ -41,35 +41,35 @@ fields:
 );
 
 describe("newObjectFlags", () => {
-  it("turns input fields into field.<name> flags after the options", () => {
+  it("turns input fields into values.<name> flags after the options", () => {
     const flags = newObjectFlags(interaction);
     expect(Object.keys(flags)).toEqual([
       "content",
       "open",
-      "field.date",
-      "field.title",
-      "field.venue",
-      "field.private",
-      "field.participants",
-      "field.content",
+      "values.date",
+      "values.title",
+      "values.venue",
+      "values.private",
+      "values.participants",
+      "values.content",
     ]);
-    expect(flags["field.title"]).toEqual({
+    expect(flags["values.title"]).toEqual({
       value: "<text>",
       description: "Title (text). What it was about.",
       required: true,
     });
     // Required but defaulted: the CLI must not insist on it.
-    expect(flags["field.date"]?.required).toBeUndefined();
-    expect(flags["field.venue"]?.value).toBe("<zoom|call>");
+    expect(flags["values.date"]?.required).toBeUndefined();
+    expect(flags["values.venue"]?.value).toBe("<zoom|call>");
     // A boolean is a bare flag.
-    expect(flags["field.private"]?.value).toBeUndefined();
-    expect(flags["field.participants"]).toEqual({
+    expect(flags["values.private"]?.value).toBeUndefined();
+    expect(flags["values.participants"]).toEqual({
       value: "<person name,... or JSON array>",
       description: "Participants (list of links to person)",
     });
     // A field named like an option keeps its own flag.
     expect(flags.content?.description).toMatch(/after the type's body/);
-    expect(flags["field.content"]?.description).toBe("Content (text)");
+    expect(flags["values.content"]?.description).toBe("Content (text)");
   });
 
   it("gives a periodic type a date option and hides computed fields", () => {
@@ -89,16 +89,16 @@ describe("applyObjectFlags", () => {
       "location",
       "templater",
       "open",
-      "field.date",
-      "field.title",
-      "field.venue",
-      "field.private",
-      "field.participants",
-      "field.content",
+      "values.date",
+      "values.title",
+      "values.venue",
+      "values.private",
+      "values.participants",
+      "values.content",
     ]);
     expect(flags.path?.required).toBe(true);
     // Values merge into a note that may have them, so none is required.
-    expect(flags["field.title"]?.required).toBeUndefined();
+    expect(flags["values.title"]?.required).toBeUndefined();
     expect(flags.location?.value).toBe("<move|rename|keep>");
   });
 
@@ -109,9 +109,9 @@ describe("applyObjectFlags", () => {
     );
     const flags = applyObjectFlags(place);
     expect(flags.location?.value).toBe("<move|rename|keep>");
-    expect(flags["field.location"]?.description).toBe("Location (text)");
+    expect(flags["values.location"]?.description).toBe("Location (text)");
     expect(flags.path?.required).toBe(true);
-    expect(flags["field.path"]?.description).toBe("Path (text)");
+    expect(flags["values.path"]?.description).toBe("Path (text)");
   });
 
   it("only keeps a mixin in place", () => {
@@ -131,7 +131,7 @@ describe("descriptions", () => {
 
   it("builds a runnable example from the form fields", () => {
     expect(exampleCommand(interaction)).toBe(
-      'obsidian shelftype:new:interaction field.date=2026-01-31 field.title="text" field.participants="First note,Second note"',
+      'obsidian shelftype:new:interaction values.date=2026-01-31 values.title="text" values.participants="First note,Second note"',
     );
     expect(exampleCommand(daily)).toBe(
       "obsidian shelftype:new:daily date=2026-01-31",

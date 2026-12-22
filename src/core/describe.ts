@@ -28,8 +28,11 @@ const fieldSummary = (field: FieldDef): string => {
     : `${field.label} (${kind})`;
 };
 
-/** A field's CLI flag: `field.<name>`, so it never meets an option's name. */
-export const fieldFlag = (name: string) => `field.${name}`;
+/**
+ * A field's CLI flag: `values.<name>`, as values are given to `applyType`, so
+ * it never meets an option's name.
+ */
+export const fieldFlag = (name: string) => `values.${name}`;
 
 /** A field's flag spec. `required` only where the command insists on it. */
 function fieldFlagSpec(field: FieldDef, required: boolean): FlagSpec {
@@ -40,7 +43,7 @@ function fieldFlagSpec(field: FieldDef, required: boolean): FlagSpec {
   return flag;
 }
 
-/** The flags of `shelftype:new:<type>`: options, then `field.<name>` ones. */
+/** The flags of `shelftype:new:<type>`: options, then `values.<name>` ones. */
 export function newObjectFlags(type: TypeDef): Record<string, FlagSpec> {
   const flags: Record<string, FlagSpec> = {};
   if (type.periodic) {
@@ -65,7 +68,7 @@ export function newObjectFlags(type: TypeDef): Record<string, FlagSpec> {
   return flags;
 }
 
-/** The flags of `shelftype:apply:<type>`: options, then `field.<name>` ones. */
+/** The flags of `shelftype:apply:<type>`: options, then `values.<name>` ones. */
 export function applyObjectFlags(type: TypeDef): Record<string, FlagSpec> {
   const flags: Record<string, FlagSpec> = {
     path: {
@@ -251,10 +254,10 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push("Create one:");
   lines.push(`  ${exampleCommand(type)}`);
   lines.push(
-    `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus field.<name> flags.`,
+    `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus values.<name> flags.`,
   );
   lines.push(
-    "Each field is a field.<name> flag. Lists take comma-separated items or a JSON array; lists of objects and objects take JSON. Links take a note name.",
+    "Each field is a values.<name> flag. Lists take comma-separated items or a JSON array; lists of objects and objects take JSON. Links take a note name.",
   );
   return lines.join("\n");
 }

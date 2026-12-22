@@ -5,7 +5,7 @@
  *   obsidian shelftype:types           list the types
  *   obsidian shelftype:describe        one type in full
  *   obsidian shelftype:new:<type>      create an object, every field a flag
- *                                      (field.<name>, apart from the options)
+ *                                      (values.<name>, apart from the options)
  *   obsidian shelftype:apply:<type>    give an existing note the type
  *   obsidian shelftype:new-type        start a new type definition
  *   obsidian shelftype:check           problems in the type definitions
@@ -50,7 +50,7 @@ function overview(deps: Deps): string {
     "Commands:",
     "  shelftype:types                 List the types (format=json for full schemas)",
     "  shelftype:describe type=<name>  Show a type's fields, value formats and an example",
-    "  shelftype:new:<type>            Create an object; each field is a field.<name> flag",
+    "  shelftype:new:<type>            Create an object; each field is a values.<name> flag",
     "  shelftype:apply:<type> path=<note>  Give an existing note a type; fields as for new",
     "  shelftype:new-type name=<name>  Start a new type: writes a starter type.md",
     "  shelftype:check                 Report problems in the type definitions",
@@ -145,7 +145,7 @@ async function createFromCli(
 }
 
 /**
- * Field values from a command's `field.<name>` flags. A flag the command
+ * Field values from a command's `values.<name>` flags. A flag the command
  * does not have is an error, so a field given by its bare name is not
  * silently dropped.
  */
@@ -161,7 +161,7 @@ function fieldValues(
       unknown
         .map(key =>
           names.has(key)
-            ? `${key}: fields are given as field.<name> flags. Write ${fieldFlag(key)}=… instead.`
+            ? `${key}: fields are given as values.<name> flags. Write ${fieldFlag(key)}=… instead.`
             : `${key}: not a flag of this command.`,
         )
         .join("\n"),
