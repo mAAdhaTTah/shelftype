@@ -136,8 +136,11 @@ definitions** goes to any of them.
 - **Dataview** and similar query blocks work inside a header or footer, and
   see the note they are shown on as the current note. That holds in a hover
   preview, an embed or a canvas card too.
-- **Other plugins and scripts** type a note they created with
-  `app.plugins.plugins.shelftype.api.applyType(file, type, options)`. The
+- **Other plugins and scripts** create a note with
+  `app.plugins.plugins.shelftype.api.createObject(type, options)`. See
+  [Creating a note from a script](docs/type-definitions.md#creating-a-note-from-a-script).
+  They type a note they created themselves with
+  `api.applyType(file, type, options)`. The
   Google Calendar plugin's event-note template can pass the event's values
   this way, optionally opening the type's form for the rest. See
   [Typing a note that already exists](docs/type-definitions.md#typing-a-note-that-already-exists).
