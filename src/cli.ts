@@ -8,6 +8,7 @@
  *                                      (values.<name>, apart from the options)
  *   obsidian shelftype:apply:<type>    give an existing note the type
  *   obsidian shelftype:set:<type>      set fields of a note that has the type
+ *   obsidian shelftype:refile          rename a note from its fields
  *   obsidian shelftype:get             a note's types, field values and actions
  *   obsidian shelftype:action          run one of a note's actions
  *   obsidian shelftype:list            the notes of a type, with chosen fields
@@ -58,7 +59,7 @@ import {
 import typeDefinitionDocs from "../docs/type-definitions.md";
 import { checkReport, type NewTypeOptions } from "./core/problems";
 import { parseValue, ValueError } from "./core/values";
-import type { ApplyTypeOptions, ObjectService } from "./objects";
+import type { ApplyTypeOptions, ObjectService, RefileOptions } from "./objects";
 import { unregisterCliHandler } from "./internals";
 import type { TypeRegistry } from "./registry";
 
@@ -81,6 +82,7 @@ function overview(deps: Deps): string {
     "  shelftype:new:<type>            Create an object; each field is a values.<name> flag",
     "  shelftype:apply:<type> path=<note>  Give an existing note a type; fields as for new",
     "  shelftype:set:<type> path=<note>    Set fields of a note of the type; values.<name>= clears one",
+    "  shelftype:refile path=<note>    Rename a note from its fields, by its type's filename",
     "  shelftype:get path=<note>       Show a note's types, field values and actions",
     "  shelftype:action path=<note> id=<id>  Run one of a note's actions",
     "  shelftype:list type=<name>      List the notes of a type (fields=a,b to choose columns)",
@@ -259,7 +261,12 @@ async function setFromCli(
     const values = fieldValues(type, params, setObjectFlags(type), {
       clear: true,
     });
-    await deps.objects.setValues(type, file, values);
+    const location = choice("location", params.location, [
+      "rename",
+      "move",
+      "keep",
+    ] as const);
+    await deps.objects.setValues(type, file, values, location);
     if (params.open !== undefined) {
       await deps.app.workspace.getLeaf(false).openFile(file);
     }
@@ -331,6 +338,7 @@ async function actionFromCli(deps: Deps, params: CliData): Promise<string> {
       return `Nothing to do: the "${action.label}" action would not change ${file.path}.`;
     }
     await runAction(deps.app, file, action);
+    if (action.do === "set") await deps.objects.renameIfAuto(file);
     return file.path;
   } catch (error) {
     return fail((error as Error).message);
@@ -416,6 +424,29 @@ async function applyFromCli(
         ? `${message}\nRun shelftype:describe type=${typeName} for every field's format.`
         : message,
     );
+  }
+}
+
+async function refileFromCli(deps: Deps, params: CliData): Promise<string> {
+  const file = noteAt(deps, params);
+  if (typeof file === "string") return file;
+  try {
+    const location = choice("location", params.location, [
+      "rename",
+      "move",
+    ] as const);
+    const dryRun = params["dry-run"] !== undefined;
+    const options: RefileOptions = { dryRun };
+    if (location) options.location = location;
+    const result = await deps.objects.refile(file, options);
+    if (!result.changed) {
+      return `Nothing to do: ${result.from} already has the name its fields give it.`;
+    }
+    return dryRun
+      ? `Would rename ${result.from} to ${result.path}`
+      : `${result.from} -> ${result.path}`;
+  } catch (error) {
+    return fail((error as Error).message);
   }
 }
 
@@ -523,6 +554,27 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       },
     },
     params => actionFromCli(deps, params),
+  );
+  register(
+    "shelftype:refile",
+    "Rename a note from its fields, by its primary type's filename pattern. Prints the old and new paths",
+    {
+      path: {
+        value: "<path>",
+        description: "The note, as a vault path",
+        required: true,
+      },
+      location: {
+        value: "<rename|move>",
+        description:
+          "rename (default): keep the note's folder. move: into its type's folder",
+      },
+      "dry-run": {
+        description:
+          "Print the new path, and check it is free, but rename nothing",
+      },
+    },
+    params => refileFromCli(deps, params),
   );
   register(
     "shelftype:list",

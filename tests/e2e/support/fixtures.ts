@@ -1,7 +1,7 @@
 import type { TFile } from "obsidian";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, expect } from "vitest";
+import { beforeEach, expect, onTestFinished } from "vitest";
 import { stringify } from "yaml";
 import { evaluate, ob, obReadOnly, read, vault } from "./obsidian";
 
@@ -144,5 +144,35 @@ export function seedInteractions(includeParticipants = true) {
     ...(includeParticipants ? [person, cliPerson] : []),
     primaryInteraction,
     relatedInteraction,
+  );
+}
+
+/**
+ * Give a bundled type a `rename` mode for one test. Its type.md is put back,
+ * and the type reloaded, when the test finishes.
+ */
+export function setRename(type: string, mode: "ask" | "auto" | "never") {
+  const path = `_meta/types/${type}/type.md`;
+  const original = read(path);
+  const load = (content: string, mode: string) =>
+    evaluate(
+      async ({ app, until, note }, path, type, content, mode) => {
+        await app.vault.modify(note(path), content);
+        await until(
+          () =>
+            app.plugins.plugins.shelftype.registry.get(type)?.rename === mode,
+          8000,
+          `${type} to load with rename: ${mode}`,
+        );
+      },
+      path,
+      type,
+      content,
+      mode,
+    );
+  onTestFinished(() => load(original, "ask"));
+  load(
+    original.replace(/^filename: .*$/m, line => `${line}\nrename: ${mode}`),
+    mode,
   );
 }

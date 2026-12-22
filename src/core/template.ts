@@ -84,3 +84,23 @@ export function sanitizeFilename(name: string): string {
     .replace(/\s+/g, " ")
     .replace(/^[\s.]+|[\s.]+$/g, "");
 }
+
+/**
+ * The placeholders in a filename pattern that stand for the moment a note
+ * is made rather than for anything the note holds: `{{time}}`, and
+ * `{{date}}` when no field is named `date`. A name that uses one cannot be
+ * worked out again from the note's fields later.
+ */
+export function momentPlaceholders(
+  pattern: string,
+  fieldNames: readonly string[],
+): string[] {
+  const found = new Set<string>();
+  for (const match of pattern.matchAll(PLACEHOLDER_RE)) {
+    const name = match[1] ?? "";
+    if ((name === "date" || name === "time") && !fieldNames.includes(name)) {
+      found.add(name);
+    }
+  }
+  return [...found];
+}

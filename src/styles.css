@@ -99,6 +99,18 @@
   font-size: var(--font-smaller);
   padding: var(--size-2-2) 0;
 }
+.shelftype-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
 .shelftype-actions {
   display: flex;
   flex-wrap: wrap;

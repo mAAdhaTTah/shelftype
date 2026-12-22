@@ -224,6 +224,45 @@ actions:
     expect(found("actions › y › do")?.fix).toMatch(/Use one of: remove-tag/);
   });
 
+  it("reads rename, asking by default", () => {
+    const read = (extra: string) =>
+      parseTypeDefinition(
+        `---\nfilename: "{{title}}"\n${extra}fields: [title]\n---`,
+        "thing",
+        parse,
+      );
+    expect(read("").type?.rename).toBe("ask");
+    expect(read("rename: auto\n").type?.rename).toBe("auto");
+    expect(read("rename: auto\n").problems).toEqual([]);
+    const wrong = read("rename: autoo\n");
+    expect(wrong.type?.rename).toBe("ask");
+    expect(wrong.problems[0]).toMatchObject({ at: "rename", line: 3 });
+    expect(wrong.problems[0]?.fix).toMatch(/Did you mean "auto"\?/);
+  });
+
+  it("says when rename can have no effect", () => {
+    const problem = (frontmatter: string) =>
+      parseTypeDefinition(`---\n${frontmatter}\n---`, "thing", parse)
+        .problems[0];
+    expect(
+      problem('filename: "{{time}} {{title}}"\nrename: auto\nfields: [title]')
+        ?.problem,
+    ).toMatch(/\{\{time\}\}, the moment a note was made/);
+    expect(problem("periodic: daily\nrename: ask")?.problem).toMatch(
+      /Periodic Notes names/,
+    );
+    expect(problem("rename: auto\nfields: [slug]")?.problem).toMatch(/mixin/);
+    // A date field backs {{date}}; "never" needs no warning.
+    expect(
+      problem(
+        'filename: "{{date}}"\nrename: auto\nfields: [{ name: date, type: date }]',
+      ),
+    ).toBeUndefined();
+    expect(
+      problem('filename: "{{time}}"\nrename: never\nfields: [title]'),
+    ).toBeUndefined();
+  });
+
   it("says which line broken YAML is on", () => {
     const { type, problems } = parseTypeDefinition(
       "---\nfolder: a\nfields:\n  - name: x\n   type: text\n---\n",

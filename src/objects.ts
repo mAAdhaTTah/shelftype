@@ -21,12 +21,14 @@ import {
   mergeFields,
   orderTypes,
   type FieldDef,
+  type RenameMode,
   type TypeDef,
 } from "./core/schema";
 import {
   fillFilename,
   fillPlaceholders,
   hasTemplaterTag,
+  momentPlaceholders,
   type TemplateContext,
 } from "./core/template";
 import {
@@ -81,6 +83,25 @@ export interface ApplyTypeResult {
   path: string;
   /** Set when a form was shown and cancelled: the note was left untouched. */
   cancelled?: true;
+}
+
+/** Where renaming a note from its fields puts it. */
+export type RenameLocation = "rename" | "move";
+
+export interface RefileOptions {
+  /** "rename" (default): keep the note's folder. "move": the type's folder. */
+  location?: RenameLocation;
+  /** Work out the new path and check it is free, but change nothing. */
+  dryRun?: boolean;
+}
+
+export interface RefileResult {
+  /** Where the note was. */
+  from: string;
+  /** Where it is now, or would be on a dry run. */
+  path: string;
+  /** False when the note already had the name its fields give it. */
+  changed: boolean;
 }
 
 export interface CreateOptions {
@@ -291,6 +312,156 @@ export class ObjectService {
     return `---\n${stringifyYaml(frontmatter)}---\n${body === "" ? "" : `\n${body}\n`}`;
   }
 
+  /** A note's name from a type's filename pattern. Never empty. */
+  private filenameFor(type: TypeDef, values: Values, date: Moment): string {
+    const name = fillFilename(type.filename, this.context(type, values, date));
+    if (name === "") {
+      throw new ValueError(
+        `The note's name came out empty from the filename pattern "${type.filename}". Give a value for the fields the pattern uses.`,
+      );
+    }
+    return name;
+  }
+
+  /** A note's path with a new name: in place, or in the type's folder. */
+  private pathIn(
+    type: TypeDef,
+    file: TFile,
+    name: string,
+    location: RenameLocation,
+  ): string {
+    const folder =
+      location === "move"
+        ? this.folderOf(type)
+        : (file.parent?.path ?? "").replace(/^\/$/, "");
+    return normalizePath(folder === "" ? `${name}.md` : `${folder}/${name}.md`);
+  }
+
+  /**
+   * The type whose filename names a note: its primary type. An error says
+   * why a note's name cannot be worked out from its fields.
+   */
+  private namingType(file: TFile): TypeDef {
+    const type = this.typesOf(file)[0];
+    if (!type) {
+      throw new ValueError(
+        `${file.path}: the note has no type, so no filename pattern names it. Give it a type first, with shelftype:apply:<type> or applyType.`,
+      );
+    }
+    if (type.periodic) {
+      throw new ValueError(
+        `${file.path}: Periodic Notes names ${type.label.toLowerCase()} notes by their date, so Shelftype leaves the name alone.`,
+      );
+    }
+    if (!isCreatable(type)) {
+      throw new ValueError(
+        `${file.path}: its type "${type.name}" is a mixin, which has no filename, so nothing names the note.`,
+      );
+    }
+    const moments = momentPlaceholders(
+      type.filename,
+      type.fields.map(f => f.name),
+    );
+    if (moments.length > 0) {
+      throw new ValueError(
+        `${file.path}: the ${type.label.toLowerCase()} filename "${type.filename}" uses ${moments.map(m => `{{${m}}}`).join(" and ")}, the moment a note was made, so its name cannot be worked out again from its fields. Rename it by hand.`,
+      );
+    }
+    return type;
+  }
+
+  /** Where a note's fields say it belongs, from the values given. */
+  private namedPath(
+    type: TypeDef,
+    file: TFile,
+    values: Values,
+    location: RenameLocation,
+  ): string {
+    const own: Values = {};
+    for (const field of inputFields(type)) {
+      if (!isEmpty(values[field.name])) own[field.name] = values[field.name];
+    }
+    return this.pathIn(
+      type,
+      file,
+      this.filenameFor(type, own, moment()),
+      location,
+    );
+  }
+
+  /** Whether a note other than this one is at the path. */
+  private taken(path: string, file: TFile): boolean {
+    const other = this.app.vault.getAbstractFileByPath(path);
+    return other !== null && other !== file;
+  }
+
+  /**
+   * For the fields panel: the name a note's fields give it, when that is
+   * not the name it has, read from the metadata cache. Undefined when the
+   * name is current or cannot be worked out.
+   */
+  renameTarget(
+    file: TFile,
+  ): { path: string; taken: boolean; mode: RenameMode } | undefined {
+    try {
+      const type = this.namingType(file);
+      const values =
+        this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+      const path = this.namedPath(type, file, values, "rename");
+      if (path === file.path) return undefined;
+      return { path, taken: this.taken(path, file), mode: type.rename };
+    } catch (error) {
+      if (error instanceof ValueError) return undefined;
+      throw error;
+    }
+  }
+
+  /**
+   * Rename a note from its fields, by its primary type's filename pattern.
+   * Fails, changing nothing, when the name cannot be worked out or another
+   * note has it. Obsidian updates links to the note as its settings say.
+   */
+  async refile(
+    file: TFile,
+    options: RefileOptions = {},
+  ): Promise<RefileResult> {
+    const type = this.namingType(file);
+    const values = await this.readFrontmatter(file);
+    const target = this.namedPath(
+      type,
+      file,
+      values,
+      options.location ?? "rename",
+    );
+    const from = file.path;
+    if (target === from) return { from, path: from, changed: false };
+    if (this.taken(target, file)) {
+      throw new ObjectExistsError(target, "so the note was not renamed");
+    }
+    if (!options.dryRun) await this.moveTo(file, target);
+    return { from, path: target, changed: true };
+  }
+
+  /**
+   * After an edit: rename the note if its primary type says `rename: auto`.
+   * A note whose name cannot be worked out is left alone; a name another
+   * note has is an error.
+   */
+  async renameIfAuto(file: TFile): Promise<RefileResult | undefined> {
+    if (this.typesOf(file)[0]?.rename !== "auto") return undefined;
+    try {
+      return await this.refile(file);
+    } catch (error) {
+      if (error instanceof ValueError) return undefined;
+      throw error;
+    }
+  }
+
+  private async moveTo(file: TFile, target: string): Promise<void> {
+    await this.ensureFolder(target);
+    await this.app.fileManager.renameFile(file, target);
+  }
+
   private checkRequired(type: TypeDef, values: Values): void {
     const missing = inputFields(type)
       .filter(f => f.required && isEmpty(values[f.name]))
@@ -336,12 +507,7 @@ export class ObjectService {
       values = given;
     } else {
       values = this.withDefaults(type, given, date);
-      name = fillFilename(type.filename, this.context(type, values, date));
-      if (name === "") {
-        throw new ValueError(
-          `The note's name came out empty from the filename pattern "${type.filename}". Give a value for the fields the pattern uses.`,
-        );
-      }
+      name = this.filenameFor(type, values, date);
     }
     const path = normalizePath(`${folder}/${name}.md`);
     const title = path.split("/").pop()?.replace(/\.md$/, "") ?? name;
@@ -469,21 +635,13 @@ export class ObjectService {
       if (type.periodic) {
         name = date.format(format);
       } else {
-        const first = this.withDefaults(type, base, date);
-        name = fillFilename(type.filename, this.context(type, first, date));
-        if (name === "") {
-          throw new ValueError(
-            `The note's name came out empty from the filename pattern "${type.filename}". Give a value for the fields the pattern uses.`,
-          );
-        }
+        name = this.filenameFor(
+          type,
+          this.withDefaults(type, base, date),
+          date,
+        );
       }
-      const folder =
-        location === "move"
-          ? this.folderOf(type)
-          : (file.parent?.path ?? "").replace(/^\/$/, "");
-      target = normalizePath(
-        folder === "" ? `${name}.md` : `${folder}/${name}.md`,
-      );
+      target = this.pathIn(type, file, name, location);
     }
     const title =
       target.split("/").pop()?.replace(/\.md$/, "") ?? file.basename;
@@ -522,10 +680,7 @@ export class ObjectService {
       return `---\n${stringifyYaml(inTypeOrder(type, frontmatter))}---\n${body}`;
     });
 
-    if (target !== file.path) {
-      await this.ensureFolder(target);
-      await this.app.fileManager.renameFile(file, target);
-    }
+    if (target !== file.path) await this.moveTo(file, target);
     await this.afterWrite(type, file, templater ? added : "", related);
     return { path: file.path };
   }
@@ -555,10 +710,17 @@ export class ObjectService {
 
   /**
    * Set some fields of a note that has the type, and nothing else: no
-   * defaults, tags, body or move. An empty value removes the field's key.
-   * Every value is checked before anything is written.
+   * defaults, tags or body. An empty value removes the field's key. The
+   * note is renamed from its fields when `location` asks for it, or when
+   * none is given and its primary type has `rename: auto`. Every value,
+   * and the new name, is checked before anything is written.
    */
-  async setValues(type: TypeDef, file: TFile, given: Values): Promise<void> {
+  async setValues(
+    type: TypeDef,
+    file: TFile,
+    given: Values,
+    location?: RenameLocation | "keep",
+  ): Promise<void> {
     if (!this.typesOf(file).includes(type)) {
       throw new ValueError(
         `${file.path}: the note does not have the type "${type.name}": its tags do not include "${type.tag}". Give it the type first, with shelftype:apply:${type.name} or applyType.`,
@@ -585,8 +747,45 @@ export class ObjectService {
       values[name] = normalized;
     }
     // Fail on frontmatter Obsidian would rewrite before touching it.
-    this.frontmatterOf(await this.app.vault.read(file), file);
+    const existing = this.frontmatterOf(await this.app.vault.read(file), file);
+    const target = this.renameAfterSet(file, existing, values, location);
+    if (target !== undefined && this.taken(target, file)) {
+      throw new ObjectExistsError(target, "so nothing was changed");
+    }
     await this.setFields(file, values);
+    if (target !== undefined && target !== file.path) {
+      await this.moveTo(file, target);
+    }
+  }
+
+  /**
+   * Where `setValues` puts the note: renamed when asked to, or when its
+   * primary type says `rename: auto` and no location was given.
+   */
+  private renameAfterSet(
+    file: TFile,
+    existing: Values,
+    values: Values,
+    location: RenameLocation | "keep" | undefined,
+  ): string | undefined {
+    if (location === "keep") return undefined;
+    const merged: Values = { ...existing };
+    for (const [name, value] of Object.entries(values)) {
+      if (isEmpty(value)) delete merged[name];
+      else merged[name] = value;
+    }
+    try {
+      const type = this.namingType(file);
+      if (location === undefined && type.rename !== "auto") return undefined;
+      return this.namedPath(type, file, merged, location ?? "rename");
+    } catch (error) {
+      // Asked for, a rename that cannot be done is an error. Automatic, it
+      // is skipped.
+      if (location === undefined && error instanceof ValueError) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   /** A note's frontmatter as it is on disk, ahead of the metadata cache. */

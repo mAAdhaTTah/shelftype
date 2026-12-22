@@ -128,6 +128,7 @@ describe("setObjectFlags", () => {
     const flags = setObjectFlags(interaction);
     expect(Object.keys(flags)).toEqual([
       "path",
+      "location",
       "open",
       "values.date",
       "values.title",
@@ -146,6 +147,7 @@ describe("setObjectFlags", () => {
   it("leaves out fields Shelftype computes", () => {
     expect(Object.keys(setObjectFlags(daily))).toEqual([
       "path",
+      "location",
       "open",
       "values.date",
     ]);
@@ -177,6 +179,7 @@ describe("descriptions", () => {
         tags: ["inbox", "interaction"],
         folder: "objects/interactions",
         filename: "{{date}} {{title}}",
+        rename: "ask",
         form: ["title", "participants"],
         actions: [{ id: "archive", label: "Archive", do: "remove-tag" }],
         create: { command: "shelftype:new:interaction" },
