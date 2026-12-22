@@ -62,6 +62,7 @@ it("App: create from a command, through a form", async () => {
   const interaction = ev<{
     labels: string[];
     venues: string[];
+    pills: string[];
     active: string;
   }>(`
     app.commands.executeCommandById("shelftype:new-interaction");
@@ -71,18 +72,24 @@ it("App: create from a command, through a form", async () => {
     type(field("title").querySelector("input"), "Form meeting");
     type(field("date").querySelector("input"), "2026-12-04");
     for (const name of ["Ada Lovelace", "Form Person"]) {
-      field("participants").querySelector(".shelftype-list-add").click();
-      const inputs = field("participants").querySelectorAll("input");
-      type(inputs[inputs.length - 1], name);
+      type(field("participants").querySelector("input"), name);
+      field("participants").querySelector(".shelftype-link-add").click();
     }
+    const pills = [...field("participants").querySelectorAll(".shelftype-link-pill a")].map(a => a.innerText + (a.classList.contains("is-unresolved") ? " (unresolved)" : ""));
     const venues = [...field("venue").querySelectorAll("option")].map(o => o.value + "=" + o.innerText);
     type(field("venue").querySelector("select"), "zoom");
     type(field("summary").querySelector("textarea"), "From the form");
     modal.querySelector(".shelftype-form-submit").click();
     await until(() => !document.querySelector(".modal.shelftype-form"));
     await closeModals();
-    return { labels, venues, active: app.workspace.getActiveFile()?.path };
+    return { labels, venues, pills, active: app.workspace.getActiveFile()?.path };
   `);
+  expect
+    .soft(
+      interaction.pills,
+      "interaction: added participants show as link pills",
+    )
+    .toEqual(["Ada Lovelace", "Form Person"]);
   const formInteraction = `${INTERACTIONS}/2026-12-04 Form meeting.md`;
   expect
     .soft(interaction.labels, "interaction: the form's fields")

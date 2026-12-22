@@ -5,6 +5,7 @@ import {
   seedPerson,
   PEOPLE,
   cliInteraction,
+  formMeeting,
 } from "./fixtures";
 
 it("Embedded content and the fields panel", async () => {
@@ -383,4 +384,35 @@ it("A note with more than one type", async () => {
       slug: "writing/form-person",
       company: "Acme",
     });
+});
+
+it("removes, adds and opens participant link pills", () => {
+  seedInteractions();
+  const linkPanel = ev(`
+    const path = "${formMeeting}";
+    const view = await openNote(path, "source");
+    const el = await panelOf(view, path);
+    const field = () => el.querySelector('[data-field="participants"]');
+    const pills = () => [...field().querySelectorAll(".shelftype-link-pill a")].map(a => a.innerText);
+    const fm = () => app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(path))?.frontmatter?.participants ?? [];
+    field().querySelector('[aria-label="Remove Form Person"]').click();
+    const removed = await until(() => fm().length === 1 && fm());
+    const input = field().querySelector("input");
+    type(input, "Form Person");
+    const enabled = !field().querySelector(".shelftype-link-add").disabled;
+    field().querySelector(".shelftype-link-add").click();
+    const added = await until(() => fm().length === 2 && fm());
+    const shown = pills();
+    field().querySelector(".shelftype-link-pill a").click();
+    const opened = await until(() => app.workspace.getActiveFile()?.path === "${PEOPLE}/Ada Lovelace.md");
+    return { removed, enabled, added, shown, cleared: input.value, opened };
+  `);
+  expect(linkPanel).toEqual({
+    removed: ["[[Ada Lovelace]]"],
+    enabled: true,
+    added: ["[[Ada Lovelace]]", "[[Form Person]]"],
+    shown: ["Ada Lovelace", "Form Person"],
+    cleared: "",
+    opened: true,
+  });
 });

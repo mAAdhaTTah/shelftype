@@ -42,7 +42,9 @@ export class FormModal extends Modal {
 
     this.rows = buildFieldRows(
       form,
-      this.host,
+      // The dialog would hide a note opened in this tab, and closing it to
+      // follow a link would lose what was typed: open links in a new tab.
+      { ...this.host, openInNewTab: true },
       options.fields,
       () => undefined,
     );
