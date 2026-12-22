@@ -9,6 +9,7 @@ import {
   TFile,
   TFolder,
 } from "obsidian";
+import { combineTypes, typeRemoval } from "./core/compose";
 import {
   findNeighbours,
   PERIODS,
@@ -109,6 +110,26 @@ export interface CreateOptions {
   date?: string;
   /** Markdown added after the body template. */
   content?: string;
+  /**
+   * Other types the note is created as too. They add their tags, fields and
+   * defaults; the path and body come from the type being created.
+   */
+  with?: TypeDef[];
+}
+
+/** How `removeType` treats the fields only the removed type defines. */
+export interface RemoveTypeOptions {
+  /** "keep": leave their values in the note. "remove": delete them. */
+  fields?: "keep" | "remove";
+}
+
+export interface RemoveTypeResult {
+  path: string;
+  /**
+   * The keys with a value that only the removed type defined: deleted with
+   * `fields: "remove"`, otherwise left in the note.
+   */
+  fields: string[];
 }
 
 const momentFactory = moment as unknown as MomentFactory;
@@ -478,15 +499,18 @@ export class ObjectService {
    * left out takes the field's default.
    */
   async create(
-    type: TypeDef,
+    primary: TypeDef,
     given: Values,
     options: CreateOptions = {},
   ): Promise<TFile> {
-    if (!isCreatable(type)) {
+    if (!isCreatable(primary)) {
       throw new ValueError(
-        `The type "${type.name}" has no "filename", so it cannot be created on its own: it is a mixin. Add it to an existing note with the "Add a type to this note" command, or give it a "filename:" in its type.md.`,
+        `The type "${primary.name}" has no "filename", so it cannot be created on its own: it is a mixin. Add it to an existing note with the "Add a type to this note" command, create the note as another type with it added, or give it a "filename:" in its type.md.`,
       );
     }
+    // One type standing for all of them: the primary's path and body, every
+    // type's tags and fields.
+    const type = combineTypes(primary, options.with ?? []);
     const folder = this.folderOf(type);
     let date = moment();
     let name: string;
@@ -967,6 +991,44 @@ export class ObjectService {
       location: "keep",
       templater: false,
     });
+  }
+
+  /**
+   * Take a type off a note: its tag, and with `fields: "remove"` the values
+   * of the fields no other type of the note defines. The note keeps its
+   * path and body, and the type's extra tags, such as `inbox`.
+   */
+  async removeType(
+    type: TypeDef,
+    file: TFile,
+    options: RemoveTypeOptions = {},
+  ): Promise<RemoveTypeResult> {
+    const remove = (options.fields ?? "keep") === "remove";
+    // Decide from the frontmatter as it is when written, not as cached.
+    const frontmatter = this.frontmatterOf(
+      await this.app.vault.read(file),
+      file,
+    );
+    const tags = withTags(frontmatter.tags, []);
+    if (!tags.includes(type.tag)) {
+      throw new ValueError(
+        `type: ${file.path} is not a ${type.label.toLowerCase()} note: its tags do not include "${type.tag}", so nothing was changed.`,
+      );
+    }
+    let fields: string[] = [];
+    await this.app.fileManager.processFrontMatter(
+      file,
+      (current: Record<string, unknown>) => {
+        const has = withTags(current.tags, []);
+        const types = this.registry.all().filter(t => has.includes(t.tag));
+        const removal = typeRemoval(types, type, current);
+        fields = removal.fields;
+        if (removal.tags.length > 0) current.tags = removal.tags;
+        else delete current.tags;
+        if (remove) for (const name of fields) delete current[name];
+      },
+    );
+    return { path: file.path, fields };
   }
 
   private async ensureFolder(path: string): Promise<void> {
