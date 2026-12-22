@@ -10,6 +10,7 @@ import {
   Component,
   debounce,
   MarkdownView,
+  Notice,
   setIcon,
   TFile,
 } from "obsidian";
@@ -285,7 +286,9 @@ export class FieldsPanel extends Component {
         button.addEventListener("click", () => {
           const current = this.app.vault.getAbstractFileByPath(file.path);
           if (current instanceof TFile) {
-            void runAction(this.app, current, action);
+            runAction(this.app, current, action).catch((error: Error) => {
+              new Notice(error.message, 10000);
+            });
           }
         });
         buttons.set(action.id, button);

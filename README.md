@@ -97,17 +97,21 @@ obsidian shelftype:describe type=person   # one type, with an example command
 obsidian shelftype:new:person values.first_name=Ada values.last_name=Lovelace \
   values.emails=ada@example.com,countess@example.com
 obsidian shelftype:apply:interaction path=Inbox/Call.md values.title=Call  # type a note
+obsidian shelftype:set:person path="objects/people/Ada Lovelace.md" values.company=  # clear a field
+obsidian shelftype:get path="objects/people/Ada Lovelace.md"  # types, values, actions
+obsidian shelftype:list type=person fields=first_name,emails  # a type's notes
+obsidian shelftype:action path=Inbox/Call.md id=remove-from-inbox  # run an action
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
 obsidian shelftype:docs                   # the type-definition format
 ```
 
-Each type has its own `shelftype:new:<type>` and `shelftype:apply:<type>`
-commands, so `obsidian help` shows that type's real flags. Each field is a
+Each type has its own `shelftype:new:<type>`, `shelftype:apply:<type>` and
+`shelftype:set:<type>` commands, so `obsidian help` shows that type's real flags. Each field is a
 `values.<name>` flag, apart from options such as `open`, so a field can have
 any name. Lists take comma-separated items or a JSON array;
 objects and lists of objects take JSON; links take a note name. The command
-prints the path of the new note, or a line starting `Error:`.
+prints the path of the note, or a line starting `Error:`.
 
 `shelftype:check` is how to find out why a definition is not doing what it
 should. Each problem gives the file and line, what is wrong, and the fix.
@@ -130,6 +134,7 @@ should. Each problem gives the file and line, what is wrong, and the fix.
   Google Calendar plugin's event-note template can pass the event's values
   this way, optionally opening the type's form for the rest. See
   [Typing a note that already exists](docs/type-definitions.md#typing-a-note-that-already-exists).
+  They change fields of a typed note with `api.setFields(file, type, values)`.
 
 ## Installing it into a vault
 

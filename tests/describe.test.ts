@@ -9,6 +9,8 @@ import {
   exampleCommand,
   newObjectDescription,
   newObjectFlags,
+  setObjectDescription,
+  setObjectFlags,
 } from "../src/core/describe";
 import { parseTypeDefinition } from "../src/core/schema";
 
@@ -121,6 +123,35 @@ describe("applyObjectFlags", () => {
   });
 });
 
+describe("setObjectFlags", () => {
+  it("takes a path and every input field, none of them required", () => {
+    const flags = setObjectFlags(interaction);
+    expect(Object.keys(flags)).toEqual([
+      "path",
+      "open",
+      "values.date",
+      "values.title",
+      "values.venue",
+      "values.private",
+      "values.participants",
+      "values.content",
+    ]);
+    expect(flags.path?.required).toBe(true);
+    expect(flags["values.title"]?.required).toBeUndefined();
+    expect(setObjectDescription(interaction)).toMatch(
+      /^Set fields of an existing interaction note and change nothing else/,
+    );
+  });
+
+  it("leaves out fields Shelftype computes", () => {
+    expect(Object.keys(setObjectFlags(daily))).toEqual([
+      "path",
+      "open",
+      "values.date",
+    ]);
+  });
+});
+
 describe("descriptions", () => {
   it("says where a new note lands", () => {
     expect(newObjectDescription(interaction)).toBe(
@@ -150,6 +181,7 @@ describe("descriptions", () => {
         actions: [{ id: "archive", label: "Archive", do: "remove-tag" }],
         create: { command: "shelftype:new:interaction" },
         apply: { command: "shelftype:apply:interaction" },
+        set: { command: "shelftype:set:interaction" },
       },
     );
     const json = describeTypeJson(daily, "objects/daily") as {
@@ -195,5 +227,8 @@ describe("descriptions", () => {
       "title  Title (text). What it was about. [required]",
     );
     expect(text).toContain("archive  Archive");
+    expect(text).toContain(
+      "obsidian shelftype:set:interaction path=<note> plus values.<name> flags",
+    );
   });
 });
