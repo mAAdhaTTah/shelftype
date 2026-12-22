@@ -1,12 +1,12 @@
 import { it, expect } from "vitest";
-import { evaluate, waitFor, frontmatter, body } from "./obsidian";
+import { evaluate, waitFor, frontmatter, body } from "./support/obsidian";
 import {
   seedInteractions,
   seedPerson,
   PEOPLE,
   cliInteraction,
   formMeeting,
-} from "./fixtures";
+} from "./support/fixtures";
 
 it("Embedded content and the fields panel", async () => {
   seedInteractions();

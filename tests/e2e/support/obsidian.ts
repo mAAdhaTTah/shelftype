@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 const repo = realpathSync(
-  join(dirname(fileURLToPath(import.meta.url)), "../.."),
+  join(dirname(fileURLToPath(import.meta.url)), "../../.."),
 );
 export const vault = join(repo, "vault");
 // A CLI call that gets no answer is cut off rather than left to hang: once

@@ -1,5 +1,11 @@
 import { it, expect } from "vitest";
-import { evaluate, waitFor, sleep, frontmatter, read } from "./obsidian";
+import {
+  evaluate,
+  waitFor,
+  sleep,
+  frontmatter,
+  read,
+} from "./support/obsidian";
 import {
   reserve,
   daily,
@@ -9,7 +15,7 @@ import {
   DAILY,
   formPerson,
   formMeeting,
-} from "./fixtures";
+} from "./support/fixtures";
 
 it("App: create from a command, through a form", async () => {
   reserve(formPerson, formMeeting, daily(8));

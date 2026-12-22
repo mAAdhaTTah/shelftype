@@ -9,8 +9,8 @@ import {
   frontmatter,
   body,
   read,
-} from "./obsidian";
-import { reserve, daily, seedDaily, DAILY } from "./fixtures";
+} from "./support/obsidian";
+import { reserve, daily, seedDaily, DAILY } from "./support/fixtures";
 
 it("Apply on create: an empty note in a type's folder", async () => {
   seedDaily(3);

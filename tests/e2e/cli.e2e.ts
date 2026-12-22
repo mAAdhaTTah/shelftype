@@ -7,8 +7,14 @@ import {
   frontmatter,
   body,
   read,
-} from "./obsidian";
-import { reserve, daily, PEOPLE, DAILY, cliInteraction } from "./fixtures";
+} from "./support/obsidian";
+import {
+  reserve,
+  daily,
+  PEOPLE,
+  DAILY,
+  cliInteraction,
+} from "./support/fixtures";
 
 it("CLI: help and discovery", async () => {
   const help = obReadOnly("help");

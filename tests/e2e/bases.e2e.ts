@@ -1,7 +1,7 @@
 import type { TFile } from "obsidian";
 import type { FieldDef, LinkQuery } from "../../src/core/schema";
 import { it, expect } from "vitest";
-import { evaluate } from "./obsidian";
+import { evaluate } from "./support/obsidian";
 
 it("Bases link suggestions", async () => {
   const savedBase = `filters: '!file.inFolder("_meta")'

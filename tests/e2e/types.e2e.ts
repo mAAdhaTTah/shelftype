@@ -6,8 +6,8 @@ import {
   waitFor,
   frontmatter,
   body,
-} from "./obsidian";
-import { reserve } from "./fixtures";
+} from "./support/obsidian";
+import { reserve } from "./support/fixtures";
 
 it("Changing a type definition", async () => {
   reserve("_meta/types/gadget", "objects/gadgets");

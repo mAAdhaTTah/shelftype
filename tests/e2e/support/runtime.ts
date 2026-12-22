@@ -1,7 +1,7 @@
 // Bundled for the Obsidian renderer only. Keep plugin references live across reloads.
 import type { App, MarkdownView, WorkspaceLeaf } from "obsidian";
-import type Shelftype from "../../src/main";
-import type { EditorHost } from "../../src/ui/fieldEditor";
+import type Shelftype from "../../../src/main";
+import type { EditorHost } from "../../../src/ui/fieldEditor";
 
 type TestPlugin = Pick<
   Shelftype,
