@@ -30,10 +30,13 @@ export async function goToLine(
 ): Promise<void> {
   const state = view.getState();
   if (state.mode !== "source" || state.source !== true) {
-    await view.setState(
-      { ...state, mode: "source", source: true },
-      { history: false },
-    );
+    // Through the leaf, so the switch announces a layout change, which is
+    // what puts the banner and other per-view content back in place.
+    const { leaf } = view;
+    await leaf.setViewState({
+      ...leaf.getViewState(),
+      state: { ...state, mode: "source", source: true },
+    });
   }
   const position = { line: line - 1, ch: 0 };
   view.editor.setCursor(position);
