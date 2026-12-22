@@ -2,7 +2,7 @@ import { it, expect } from "vitest";
 import {
   ob,
   obReadOnly,
-  ev,
+  evaluate,
   waitFor,
   frontmatter,
   body,
@@ -163,9 +163,9 @@ it("CLI: create with every field prefilled, no modal", async () => {
     .soft(out, "daily: prints the new path")
     .toEqual(`${DAILY}/2026-12-03.md`);
   await waitFor(() => !read(`${DAILY}/2026-12-03.md`).includes("<%"));
-  const week = ev<string>(
-    `return window.moment("2026-12-03").format("gggg-[W]ww")`,
-  );
+  const week = evaluate(() => {
+    return window.moment("2026-12-03").format("gggg-[W]ww");
+  });
   expect
     .soft(
       Object.entries(frontmatter(`${DAILY}/2026-12-03.md`)),
@@ -179,7 +179,9 @@ it("CLI: create with every field prefilled, no modal", async () => {
     ]);
   expect
     .soft(
-      ev(`return document.querySelectorAll(".modal").length`) === 0,
+      evaluate(() => {
+        return document.querySelectorAll<HTMLElement>(".modal").length;
+      }) === 0,
       "no modal was opened by the CLI",
     )
     .toBeTruthy();

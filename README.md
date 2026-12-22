@@ -161,6 +161,19 @@ the vault fixtures afterward. The CLI matches names without regard to case,
 so `scripts/ob` addresses the test vault by ID. Renderer code also checks
 the vault path before running.
 
+When writing a live test, use `evaluate` to run a callback in Obsidian. Its
+first argument contains the helpers from `tests/e2e/runtime.ts`, installed
+once per suite. Pass Node values as explicit arguments. The callback has no
+access to Node imports or enclosing variables. Arguments and results cross
+the CLI as JSON, so return data such as text or paths instead of DOM nodes.
+
+```ts
+const title = evaluate(async ({ openNote }, path) => {
+  const view = await openNote(path, "preview");
+  return view.getDisplayText();
+}, notePath);
+```
+
 CI runs the same suite on Linux x64. To reproduce it on a disposable runner
 with Xvfb, xauth and the Electron runtime libraries installed, run the setup
 and build commands above, then run `xvfb-run -a scripts/acceptance-linux`.

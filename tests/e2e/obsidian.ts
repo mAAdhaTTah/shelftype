@@ -25,58 +25,14 @@ export const obReadOnly = (...args: string[]) => {
   }
 };
 
-/** Run JavaScript in the app. The code is an async function body. */
-export const ev = <T = unknown>(code: string): T => {
+// All code, including installation and teardown, must pass the vault guard.
+function renderer(code: string): unknown {
   const wrapped = `(async () => {
     if (app.vault.adapter.basePath !== ${JSON.stringify(vault)}) {
       throw new Error("wrong vault: " + app.vault.adapter.basePath);
     }
-    const until = async (fn, ms = 8000) => {
-      const end = Date.now() + ms;
-      for (;;) {
-        const value = await fn();
-        if (value) return value;
-        if (Date.now() > end) throw new Error("Timed out waiting for " + String(fn));
-        await sleep(100);
-      }
-    };
-    const closeModals = async () => {
-      for (let i = 0; i < 10 && document.querySelector(".modal"); i++) {
-        document.body.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }),
-        );
-        await sleep(100);
-      }
-    };
-    const type = (el, value) => {
-      el.value = value;
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    };
-    const openNote = async (path, mode) => {
-      const leaf = app.workspace.getLeaf(false);
-      await leaf.openFile(app.vault.getAbstractFileByPath(path), {
-        state: { mode, source: false },
-      });
-      return leaf.view;
-    };
-    const embedOf = (view, path, position = "footer") =>
-      until(() => {
-        const parent = view.getMode() === "preview" ? ".markdown-preview-sizer > .mod-" + position : ".cm-sizer";
-        return view.contentEl.querySelector(parent + " > .shelftype-" + position + '[data-path="' + CSS.escape(path) + '"]');
-      });
-    const panelOf = (view, path) =>
-      until(() => view.contentEl.querySelector('.shelftype-panel[data-path="' + CSS.escape(path) + '"]'));
-    const activePanel = () => {
-      const view = app.workspace.activeLeaf.view;
-      return panelOf(view, view.file.path);
-    };
-    const activeEmbed = () => {
-      const view = app.workspace.activeLeaf.view;
-      return embedOf(view, view.file.path);
-    };
-    const result = await (async () => { ${code} })();
-    return JSON.stringify(result === undefined ? null : result);
+    const value = await (async () => { ${code} })();
+    return JSON.stringify({ value });
   })()`;
   const out = ob("eval", `code=${wrapped}`);
   // Console output during the eval comes first; the result is the last line.
@@ -85,8 +41,30 @@ export const ev = <T = unknown>(code: string): T => {
     .reverse()
     .find(line => line.startsWith("=> "));
   if (!result) throw new Error(`eval failed: ${out}`);
-  return JSON.parse(result.slice(3)) as T;
-};
+  return (JSON.parse(result.slice(3)) as { value?: unknown }).value;
+}
+
+export function installRuntime(bundle: string) {
+  renderer(`${bundle}\nwindow.__shelftypeE2E = runtime;`);
+  return () => {
+    renderer("delete window.__shelftypeE2E;");
+  };
+}
+
+type Runtime = typeof import("./runtime");
+type Data = string | number | boolean | null | Data[] | { [key: string]: Data };
+
+/** Runs in Obsidian. Pass values explicitly: closures and imports stay in Node. */
+export function evaluate<Args extends Data[], Result>(
+  callback: (runtime: Runtime, ...args: Args) => Result,
+  ...args: Args
+): Awaited<Result> {
+  return renderer(`
+    const runtime = window.__shelftypeE2E;
+    if (!runtime) throw new Error("Obsidian test runtime missing. Restart the suite.");
+    return (${callback.toString()})(runtime, ...${JSON.stringify(args)});
+  `) as Awaited<Result>;
+}
 
 export const read = (path: string) => readFileSync(join(vault, path), "utf8");
 export const frontmatter = (path: string) => {

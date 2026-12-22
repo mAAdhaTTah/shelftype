@@ -1,18 +1,28 @@
 import { it, expect } from "vitest";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ob, ev, waitFor, vault, frontmatter, body, read } from "./obsidian";
+import {
+  ob,
+  evaluate,
+  waitFor,
+  vault,
+  frontmatter,
+  body,
+  read,
+} from "./obsidian";
 import { reserve, daily, seedDaily, DAILY } from "./fixtures";
 
 it("Apply on create: an empty note in a type's folder", async () => {
   seedDaily(3);
   seedDaily(8);
   reserve(daily(5));
-  const week = ev<string>(
-    `return window.moment("2026-12-03").format("gggg-[W]ww")`,
-  );
+  const week = evaluate(() => {
+    return window.moment("2026-12-03").format("gggg-[W]ww");
+  });
   // 2026-12-05 sits between 12-03 and 12-08, so it gets both neighbours.
-  ev(`await app.vault.create("${DAILY}/2026-12-05.md", "");`);
+  evaluate(async ({ app }, DAILY) => {
+    await app.vault.create(`${DAILY}/2026-12-05.md`, "");
+  }, DAILY);
   const applied = `${DAILY}/2026-12-05.md`;
   await waitFor(
     () =>
@@ -60,7 +70,9 @@ it("Apply on create: an empty note in a type's folder", async () => {
       "daily: previous is set on the following day's note",
     )
     .toEqual("[[2026-12-05]]");
-  const weekday = ev<string>(`return window.moment().format("dddd")`);
+  const weekday = evaluate(() => {
+    return window.moment().format("dddd");
+  });
   expect
     .soft(
       body(applied).includes(`Written on a ${weekday}.`) &&
@@ -114,13 +126,17 @@ it("renders Templater tags inside weekly code blocks", async () => {
 });
 
 it("Periodic Notes creates the note, Shelftype fills it", async ({ skip }) => {
-  const today = ev<string>(`return window.moment().format("YYYY-MM-DD")`);
+  const today = evaluate(() => {
+    return window.moment().format("YYYY-MM-DD");
+  });
   const todayPath = `${DAILY}/${today}.md`;
   if (existsSync(join(vault, todayPath))) {
     skip(`${todayPath} already exists`);
   } else {
     reserve(todayPath);
-    ev(`app.commands.executeCommandById("periodic-notes:open-daily-note");`);
+    evaluate(({ app }) => {
+      app.commands.executeCommandById("periodic-notes:open-daily-note");
+    });
     await waitFor(
       () =>
         read(todayPath).includes("Written on a") &&

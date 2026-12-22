@@ -1,30 +1,48 @@
 import { it, expect } from "vitest";
-import { ob, obReadOnly, ev, waitFor, frontmatter, body } from "./obsidian";
+import {
+  ob,
+  obReadOnly,
+  evaluate,
+  waitFor,
+  frontmatter,
+  body,
+} from "./obsidian";
 import { reserve } from "./fixtures";
 
 it("Changing a type definition", async () => {
   reserve("_meta/types/gadget", "objects/gadgets");
   const gadget = "_meta/types/gadget/type.md";
-  ev(`
+  evaluate(async ({ app }, gadget) => {
     await app.vault.createFolder("_meta/types/gadget");
-    await app.vault.create("${gadget}", "---\\nfolder: objects/gadgets\\nfilename: \\"{{name}}\\"\\nfields:\\n  - name: name\\n    required: true\\n---\\n");
-  `);
+    await app.vault.create(
+      gadget,
+      '---\nfolder: objects/gadgets\nfilename: "{{name}}"\nfields:\n  - name: name\n    required: true\n---\n',
+    );
+  }, gadget);
   await waitFor(() =>
     obReadOnly("help", "shelftype:new:gadget").includes("name=<text>"),
   );
   expect
     .soft(
       obReadOnly("help", "shelftype:new:gadget").includes("name=<text>") &&
-        ev(`return !!app.commands.commands["shelftype:new-gadget"]`),
+        evaluate(({ app }) => {
+          return !!app.commands.commands["shelftype:new-gadget"];
+        }),
       "a new type folder gets a CLI command and an app command without a reload" +
         ": " +
         JSON.stringify(obReadOnly("help", "shelftype:new:gadget")),
     )
     .toBeTruthy();
-  ev(`
-    const file = app.vault.getAbstractFileByPath("${gadget}");
-    await app.vault.modify(file, (await app.vault.read(file)).replace("    required: true", "    required: true\\n  - name: weight\\n    type: number"));
-  `);
+  evaluate(async ({ app, note }, gadget) => {
+    const file = note(gadget);
+    await app.vault.modify(
+      file,
+      (await app.vault.read(file)).replace(
+        "    required: true",
+        "    required: true\n  - name: weight\n    type: number",
+      ),
+    );
+  }, gadget);
   await waitFor(() =>
     obReadOnly("help", "shelftype:new:gadget").includes("weight=<number>"),
   );
@@ -48,13 +66,16 @@ it("Changing a type definition", async () => {
       "objects/gadgets/Widget.md",
       { tags: ["gadget"], name: "Widget", weight: 2.5 },
     ]);
-  ev(
-    `await app.vault.create("_meta/types/gadget/template.md", "# {{name}}\\n");`,
-  );
+  evaluate(async ({ app }) => {
+    await app.vault.create("_meta/types/gadget/template.md", "# {{name}}\n");
+  });
   await waitFor(() =>
-    ev(
-      `return app.plugins.plugins.shelftype.registry.get("gadget")?.template === "# {{name}}"`,
-    ),
+    evaluate(({ app }) => {
+      return (
+        app.plugins.plugins.shelftype.registry.get("gadget")?.template ===
+        "# {{name}}"
+      );
+    }),
   );
   ob("shelftype:new:gadget", "name=Gizmo");
   expect
@@ -63,14 +84,20 @@ it("Changing a type definition", async () => {
       "adding template.md gives new objects that body",
     )
     .toEqual("# Gizmo");
-  ev(
-    `await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/gadget"), true);`,
-  );
+  evaluate(async ({ app }) => {
+    await app.vault.delete(
+      app.vault.getAbstractFileByPath("_meta/types/gadget")!,
+      true,
+    );
+  });
   expect
     .soft(
       (await waitFor(
         () => !obReadOnly("help").includes("shelftype:new:gadget"),
-      )) && ev(`return !app.commands.commands["shelftype:new-gadget"]`),
+      )) &&
+        evaluate(({ app }) => {
+          return !app.commands.commands["shelftype:new-gadget"];
+        }),
       "deleting the type folder removes its commands",
     )
     .toBeTruthy();
@@ -153,26 +180,29 @@ it("Writing a type: new-type, check and docs", async () => {
       "a name that cannot be a type's name is refused, with an example",
     )
     .toBeTruthy();
-  ev(`
-    const file = app.vault.getAbstractFileByPath("_meta/types/book/type.md");
-    await app.vault.modify(file, [
-      "---",
-      "folder: objects/books",
-      'filename: "{{author}} - {{titel}}"',
-      "fields:",
-      "  - name: author",
-      "    required: true",
-      "  - title",
-      "  - name: format",
-      "    type: choice",
-      "  - name: owner",
-      "    type: link",
-      "    to: persn",
-      "---",
-      "",
-    ].join("\\n"));
+  evaluate(async ({ app, note }) => {
+    const file = note("_meta/types/book/type.md");
+    await app.vault.modify(
+      file,
+      [
+        "---",
+        "folder: objects/books",
+        'filename: "{{author}} - {{titel}}"',
+        "fields:",
+        "  - name: author",
+        "    required: true",
+        "  - title",
+        "  - name: format",
+        "    type: choice",
+        "  - name: owner",
+        "    type: link",
+        "    to: persn",
+        "---",
+        "",
+      ].join("\n"),
+    );
     await app.vault.create("_meta/types/loose.md", "stray");
-  `);
+  });
   await waitFor(() => obReadOnly("shelftype:check").startsWith("4 problems"));
   expect
     .soft(
@@ -201,10 +231,13 @@ it("Writing a type: new-type, check and docs", async () => {
         '  Fix: Set "to:" to a defined type (book, daily, interaction, person, web, weekly), define "persn" (shelftype:new-type name=persn), or remove "to" to allow a link to any note.',
       ].join("\n"),
     ]);
-  ev(`
-    const file = app.vault.getAbstractFileByPath("_meta/types/book/type.md");
-    await app.vault.modify(file, "---\\nfields:\\n  - name: x\\n   type: text\\n---\\n");
-  `);
+  evaluate(async ({ app, note }) => {
+    const file = note("_meta/types/book/type.md");
+    await app.vault.modify(
+      file,
+      "---\nfields:\n  - name: x\n   type: text\n---\n",
+    );
+  });
   await waitFor(() => obReadOnly("shelftype:check").includes("not valid YAML"));
   const yaml = obReadOnly("shelftype:check");
   expect
@@ -217,40 +250,48 @@ it("Writing a type: new-type, check and docs", async () => {
         JSON.stringify(yaml),
     )
     .toBeTruthy();
-  ev(`
-    await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/book"), true);
-    await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/loose.md"));
-  `);
+  evaluate(async ({ app }) => {
+    await app.vault.delete(
+      app.vault.getAbstractFileByPath("_meta/types/book")!,
+      true,
+    );
+    await app.vault.delete(
+      app.vault.getAbstractFileByPath("_meta/types/loose.md")!,
+    );
+  });
 });
 
 it("creates a type through the New type command", async () => {
   reserve("_meta/types/recipe", "objects/recipes");
-  const newType = ev(`
-    app.commands.executeCommandById("shelftype:new-type");
-    const modal = await until(() => document.querySelector(".modal.shelftype-form"));
-    const labels = [...modal.querySelectorAll("[data-field] .shelftype-field-label")].map(e => e.innerText);
-    const filename = modal.querySelector('[data-field="filename"] input').value;
-    type(modal.querySelector('[data-field="name"] input'), "bad name");
-    modal.querySelector(".shelftype-form-submit").click();
-    const error = await until(() => modal.querySelector(".shelftype-form-error").innerText);
-    type(modal.querySelector('[data-field="name"] input'), "recipe");
-    type(modal.querySelector('[data-field="folder"] input'), "objects/recipes");
-    modal.querySelector(".shelftype-form-submit").click();
-    await until(() => !document.querySelector(".modal.shelftype-form"));
-    await until(() => app.workspace.getActiveFile()?.path === "_meta/types/recipe/type.md");
+  const newType = evaluate(async ({ app, until, openForm, type }) => {
+    const form = await openForm("shelftype:new-type");
+    const filename = form.input("filename").value;
+    type(form.input("name"), "bad name");
+    const error = await form.submitInvalid();
+    type(form.input("name"), "recipe");
+    type(form.input("folder"), "objects/recipes");
+    await form.save();
+    await until(
+      () =>
+        app.workspace.getActiveFile()?.path === "_meta/types/recipe/type.md",
+    );
     const plugin = app.plugins.plugins.shelftype;
     const made = plugin.registry.get("recipe");
     const result = {
-      labels, filename,
+      labels: form.labels,
+      filename,
       error: error.includes("cannot be a type") && error.includes("book-note"),
       active: app.workspace.getActiveFile()?.path,
       type: made && [made.folder, made.filename, made.fields.map(f => f.name)],
       command: !!app.commands.commands["shelftype:new-recipe"],
       problems: [...plugin.registry.problems.keys()],
     };
-    await app.vault.delete(app.vault.getAbstractFileByPath("_meta/types/recipe"), true);
+    await app.vault.delete(
+      app.vault.getAbstractFileByPath("_meta/types/recipe")!,
+      true,
+    );
     return result;
-  `);
+  });
   expect
     .soft(
       newType,
@@ -269,29 +310,35 @@ it("creates a type through the New type command", async () => {
 });
 
 it("A vault with no types", async () => {
-  const baseline = ev(
-    `return app.plugins.plugins.shelftype.registry.all().length`,
-  );
-  const noTypes = ev(`
+  const baseline = evaluate(({ app }) => {
+    return app.plugins.plugins.shelftype.registry.all().length;
+  });
+  const noTypes = evaluate(async ({ app, sleep, closeModals }) => {
     const plugin = app.plugins.plugins.shelftype;
     const folder = plugin.settings.typesFolder;
     plugin.settings.typesFolder = "_meta/no-such-folder";
     try {
       await plugin.registry.load();
-      document.querySelectorAll(".notice").forEach(n => n.remove());
+      document
+        .querySelectorAll<HTMLElement>(".notice")
+        .forEach(n => n.remove());
       app.commands.executeCommandById("shelftype:new-object");
       await sleep(300);
       return {
         types: plugin.registry.all().length,
-        pickers: document.querySelectorAll(".modal-container .prompt").length,
-        notice: [...document.querySelectorAll(".notice")].map(n => n.innerText).join("|"),
+        pickers: document.querySelectorAll<HTMLElement>(
+          ".modal-container .prompt",
+        ).length,
+        notice: [...document.querySelectorAll<HTMLElement>(".notice")]
+          .map(n => n.innerText)
+          .join("|"),
       };
     } finally {
       plugin.settings.typesFolder = folder;
       await plugin.registry.load();
       await closeModals();
     }
-  `);
+  });
   expect
     .soft(noTypes, "New object says where types go, and opens no empty picker")
     .toEqual({
@@ -301,8 +348,9 @@ it("A vault with no types", async () => {
     });
   expect
     .soft(
-      ev(`return app.plugins.plugins.shelftype.registry.all().length`) ===
-        baseline,
+      evaluate(({ app }) => {
+        return app.plugins.plugins.shelftype.registry.all().length;
+      }) === baseline,
       "the types are back afterwards",
     )
     .toBeTruthy();
