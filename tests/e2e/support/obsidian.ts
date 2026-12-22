@@ -1,0 +1,96 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+
+const repo = realpathSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../../.."),
+);
+export const vault = join(repo, "vault");
+// A CLI call that gets no answer is cut off rather than left to hang: once
+// in development a call reached the app and its reply never came back.
+const run = (args: string[]) =>
+  execFileSync(join(repo, "scripts", "ob"), args, {
+    encoding: "utf8",
+    timeout: 60000,
+  }).trim();
+export const ob = (...args: string[]) => run(args);
+/** For calls that change nothing, so are safe to send a second time. */
+export const obReadOnly = (...args: string[]) => {
+  try {
+    return run(args);
+  } catch {
+    return run(args);
+  }
+};
+
+// All code, including installation and teardown, must pass the vault guard.
+function renderer(code: string): unknown {
+  const wrapped = `(async () => {
+    if (app.vault.adapter.basePath !== ${JSON.stringify(vault)}) {
+      throw new Error("wrong vault: " + app.vault.adapter.basePath);
+    }
+    const value = await (async () => { ${code} })();
+    return JSON.stringify({ value });
+  })()`;
+  const out = ob("eval", `code=${wrapped}`);
+  // Console output during the eval comes first; the result is the last line.
+  const result = out
+    .split("\n")
+    .reverse()
+    .find(line => line.startsWith("=> "));
+  if (!result) throw new Error(`eval failed: ${out}`);
+  return (JSON.parse(result.slice(3)) as { value?: unknown }).value;
+}
+
+export function installRuntime(bundle: string) {
+  renderer(`${bundle}\nwindow.__shelftypeE2E = runtime;`);
+  return () => {
+    renderer("delete window.__shelftypeE2E;");
+  };
+}
+
+type Runtime = typeof import("./runtime");
+type Data = string | number | boolean | null | Data[] | { [key: string]: Data };
+
+/** Runs in Obsidian. Pass values explicitly: closures and imports stay in Node. */
+export function evaluate<Args extends Data[], Result>(
+  callback: (runtime: Runtime, ...args: Args) => Result,
+  ...args: Args
+): Awaited<Result> {
+  return renderer(`
+    const runtime = window.__shelftypeE2E;
+    if (!runtime) throw new Error("Obsidian test runtime missing. Restart the suite.");
+    return (${callback.toString()})(runtime, ...${JSON.stringify(args)});
+  `) as Awaited<Result>;
+}
+
+export const read = (path: string) => readFileSync(join(vault, path), "utf8");
+export const frontmatter = (path: string) => {
+  const match = /^---\n([\s\S]*?)\n---\n?/.exec(read(path));
+  if (!match) throw new Error(`${path} has no frontmatter`);
+  return parse(match[1]!) as Record<string, unknown> & {
+    tags: string[];
+    summary?: string;
+    addresses?: string[];
+  };
+};
+export const body = (path: string) =>
+  read(path).replace(/^---\n[\s\S]*?\n---\n?/, "");
+export const sleep = (ms: number) =>
+  new Promise(resolve => setTimeout(resolve, ms));
+export const waitFor = async (fn: () => unknown, ms = 8000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      const value = fn();
+      if (value) return value;
+    } catch {
+      // not there yet
+    }
+    if (Date.now() > end)
+      throw new Error("Timed out waiting for " + String(fn));
+    await sleep(150);
+  }
+};

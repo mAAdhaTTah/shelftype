@@ -18,7 +18,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Keep test writes and Obsidian's profile and CLI socket private to this run.
-cp -R vault scripts package.json "$work/"
+cp -R vault scripts tests vitest.e2e.config.mjs package.json "$work/"
 ln -s "$PWD/node_modules" "$work/node_modules"
 cd "$work"
 version=1.15.1
@@ -53,7 +53,7 @@ while kill -0 "$pid" 2>/dev/null && (( SECONDS < deadline )); do
     off)
       ready=$(timeout 3 scripts/ob eval 'code=app.workspace.layoutReady && ["shelftype","templater-obsidian","periodic-notes"].every(id => !!app.plugins.plugins[id])' || true)
       if [[ "$ready" == *"=> true" ]]; then
-        npm run test:acceptance
+        npm run test:e2e -- "$@"
         exit 0
       fi
       ;;
