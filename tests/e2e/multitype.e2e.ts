@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { evaluate, frontmatter, body, read, vault } from "./support/obsidian";
+import {
+  evaluate,
+  frontmatter,
+  body,
+  ob,
+  read,
+  vault,
+} from "./support/obsidian";
 import { reserve, INTERACTIONS, PEOPLE } from "./support/fixtures";
 
 type Outcome = { path?: string; types?: string[]; error?: string };
@@ -175,6 +182,86 @@ describe("Removing a type", () => {
     seedNote(note, seeded);
     expect(removeType(note, "person").error).toMatch(
       /is not a person note: its tags do not include "person"/,
+    );
+    expect(read(note)).toBe(seeded);
+  });
+});
+
+describe("Creating a note as several types from the CLI", () => {
+  it("takes the added types in with= and their fields as values flags", () => {
+    const path = `${INTERACTIONS}/2026-12-21 Launch.md`;
+    reserve(path);
+    expect(
+      ob(
+        "shelftype:new:interaction",
+        "with=web",
+        "values.title=Launch",
+        "values.date=2026-12-21",
+        "values.slug=launch",
+        "values.share",
+      ),
+    ).toBe(path);
+    expect(frontmatter(path)).toEqual({
+      date: "2026-12-21",
+      title: "Launch",
+      tags: ["inbox", "interaction", "web"],
+      slug: "launch",
+      share: true,
+    });
+  });
+
+  it("refuses a field of a type that was not added", () => {
+    const path = `${INTERACTIONS}/2026-12-21 Launch.md`;
+    reserve(path);
+    expect(
+      ob(
+        "shelftype:new:interaction",
+        "values.title=Launch",
+        "values.slug=launch",
+      ),
+    ).toMatch(/^Error: values\.slug: not a flag of this command\./);
+    expect(exists(path)).toBe(false);
+  });
+
+  it("reports an unknown type in with= by name", () => {
+    expect(
+      ob("shelftype:new:interaction", "with=nope", "values.title=Launch"),
+    ).toMatch(/^Error: with: there is no type named "nope"\. The types are: /);
+  });
+});
+
+describe("Removing a type from the CLI", () => {
+  const note = "Launch post.md";
+  const seeded =
+    "---\ntags: [inbox, interaction, web]\ntitle: Launch\nslug: launch\n---\n";
+
+  it("keeps the type's own values and says how to delete them", () => {
+    seedNote(note, seeded);
+    expect(ob("shelftype:remove-type", `path=${note}`, "type=web")).toBe(
+      `${note}\nKept slug, which only web defined. Run again with fields=remove to delete it.`,
+    );
+    expect(frontmatter(note)).toEqual({
+      tags: ["inbox", "interaction"],
+      title: "Launch",
+      slug: "launch",
+    });
+  });
+
+  it("deletes the type's own values with fields=remove", () => {
+    seedNote(note, seeded);
+    expect(
+      ob("shelftype:remove-type", `path=${note}`, "type=web", "fields=remove"),
+    ).toBe(`${note}\nDeleted slug: only web defined it.`);
+    expect(frontmatter(note)).toEqual({
+      tags: ["inbox", "interaction"],
+      title: "Launch",
+    });
+  });
+
+  it("refuses a type the note does not have", () => {
+    seedNote(note, seeded);
+    expect(ob("shelftype:remove-type", `path=${note}`, "type=person")).toMatch(
+      /^Error: type: Launch post\.md is not a person note/,
     );
     expect(read(note)).toBe(seeded);
   });
