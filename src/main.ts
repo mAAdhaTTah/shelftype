@@ -29,6 +29,8 @@ import {
   type RefileOptions,
   type RefileResult,
   type RenameLocation,
+  type RemoveTypeOptions,
+  type RemoveTypeResult,
 } from "./objects";
 import { TypeRegistry } from "./registry";
 import {
@@ -80,6 +82,11 @@ export interface ShelftypeApi {
     type: string,
     options?: ApplyTypeApiOptions,
   ): Promise<ApplyTypeResult>;
+  removeType(
+    file: TFile | string,
+    type: string,
+    options?: RemoveTypeOptions,
+  ): Promise<RemoveTypeResult>;
   /**
    * Set fields of a note that has the type, and change nothing else. An
    * empty value (null, "" or []) removes the field. Resolves to the path,
@@ -126,6 +133,9 @@ export default class ShelftypePlugin extends Plugin {
   private typeCommands = new Set<string>();
   readonly api: ShelftypeApi = {
     applyType: (file, type, options) => this.applyType(file, type, options),
+    // Async, so a bad name rejects rather than throws.
+    removeType: async (file, type, options) =>
+      this.objects.removeType(this.typeNamed(type), this.noteAt(file), options),
     setFields: (file, type, values, options) =>
       this.setFields(file, type, values, options),
     refile: (file, options) => this.objects.refile(this.noteAt(file), options),
@@ -478,6 +488,7 @@ export default class ShelftypePlugin extends Plugin {
     return { path: file.path };
   }
 
+  /** A type by name, or an error listing the types. */
   private typeNamed(name: string): TypeDef {
     const type = this.registry.get(name);
     if (type) return type;
@@ -490,6 +501,7 @@ export default class ShelftypePlugin extends Plugin {
     );
   }
 
+  /** A note given as a file or a vault path, or an error. */
   private noteAt(target: TFile | string): TFile {
     const file =
       typeof target === "string"
