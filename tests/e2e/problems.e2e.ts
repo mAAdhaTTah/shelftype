@@ -144,6 +144,17 @@ describe("Definition problem notices", () => {
       .toEqual({ notices: [], line: 6 });
   });
 
+  it("says nothing while a new type's folder and definition are written", () => {
+    reserve(GIZMO);
+    evaluate(({ clearNotices }) => clearNotices());
+    define(GIZMO, VALID);
+    const notices = evaluate(async ({ problemNotices, sleep }, settle) => {
+      await sleep(settle);
+      return problemNotices();
+    }, SETTLE_MS);
+    expect(notices, "the folder is not missing its definition").toEqual([]);
+  });
+
   it("tells at once about a problem written while the definition is closed", () => {
     reserve(GIZMO);
     define(GIZMO, VALID);

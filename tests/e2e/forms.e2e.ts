@@ -6,6 +6,7 @@ import {
   sleep,
   frontmatter,
   read,
+  withSlowTimers,
 } from "./support/obsidian";
 import {
   reserve,
@@ -213,6 +214,19 @@ describe("Automatic type application", () => {
         "person: an empty note in objects/people gets the person tags",
       )
       .toEqual({ tags: ["inbox", "person"] });
+  });
+  it("fills an empty note while Obsidian is in the background", async () => {
+    const path = `${PEOPLE}/Background.md`;
+    reserve(path);
+    await withSlowTimers(async () => {
+      evaluate(async ({ app }, path) => {
+        await app.vault.create(path, "");
+      }, path);
+      await waitFor("automatic type application with slow timers", () =>
+        read(path).includes("person"),
+      );
+    });
+    expect(frontmatter(path)).toEqual({ tags: ["inbox", "person"] });
   });
   it("preserves existing content in a configured folder", async () => {
     reserve(`${INTERACTIONS}/keep.md`);

@@ -6,6 +6,7 @@ import {
   parseFrontMatterTags,
   parseYaml,
   stringifyYaml,
+  TAbstractFile,
   TFile,
   TFolder,
 } from "obsidian";
@@ -146,6 +147,8 @@ const momentFactory = moment as unknown as MomentFactory;
 export class ObjectService {
   /** Paths apply-on-create leaves alone, with how many claims hold each. */
   private creating = new Map<string, number>();
+  /** New notes apply-on-create is waiting on, by path; a claim cancels. */
+  private waiting = new Map<string, { claimed: boolean }>();
 
   constructor(
     private app: App,
@@ -591,21 +594,22 @@ export class ObjectService {
   /**
    * Keep apply-on-create off a note while something else fills it in, such
    * as a form open on it. Hold it with `using`. Claims nest: the path stays
-   * claimed until every claim on it is disposed, and for 2 s after, past the
-   * create event's delayed look at the file.
+   * claimed until every claim on it is disposed. A claim also cancels
+   * apply-on-create for a new note at the path that is still waiting to be
+   * filled, so it stays cancelled after the claim is released.
    */
   claim(path: string): Disposable {
     this.creating.set(path, (this.creating.get(path) ?? 0) + 1);
+    const waiting = this.waiting.get(path);
+    if (waiting) waiting.claimed = true;
     let released = false;
     return {
       [Symbol.dispose]: () => {
         if (released) return;
         released = true;
-        window.setTimeout(() => {
-          const count = (this.creating.get(path) ?? 1) - 1;
-          if (count > 0) this.creating.set(path, count);
-          else this.creating.delete(path);
-        }, 2000);
+        const count = (this.creating.get(path) ?? 1) - 1;
+        if (count > 0) this.creating.set(path, count);
+        else this.creating.delete(path);
       },
     };
   }
@@ -865,38 +869,71 @@ export class ObjectService {
     );
   }
 
-  /** Called for every new file. Applies a type to an empty note in its folder. */
+  /**
+   * Called for every new file. Applies a type to an empty note in its folder.
+   * Call it from the create event: it must start waiting before Obsidian
+   * reads the note.
+   */
   async onFileCreated(file: TFile): Promise<void> {
     if (file.extension !== "md" || this.registry.owns(file)) return;
-    if (this.creating.has(file.path)) return;
+    const path = file.path;
+    if (this.creating.has(path)) return;
     if (!this.typeForNewNote(file)) return;
-    // Let whoever created the file finish writing to it.
-    await sleep(200);
-    if (this.creating.has(file.path)) return;
-    const current = this.app.vault.getAbstractFileByPath(file.path);
-    if (!(current instanceof TFile)) return;
-    const type = this.typeForNewNote(current);
+    // Let whoever created the file claim it or start filling it. Obsidian
+    // creates the note, then reads it; a caller that awaits the create and
+    // then claims the note does so before the read. This waits on an event
+    // rather than a timer, which a background window would hold back.
+    const waiting = { claimed: false };
+    this.waiting.set(path, waiting);
+    try {
+      await this.nextRead(file);
+    } finally {
+      if (this.waiting.get(path) === waiting) this.waiting.delete(path);
+    }
+    if (waiting.claimed || this.creating.has(path)) return;
+    if (this.app.vault.getAbstractFileByPath(path) !== file) return;
+    const type = this.typeForNewNote(file);
     if (!type) return;
     let content: string;
     try {
-      content = await this.app.vault.read(current);
+      content = await this.app.vault.read(file);
     } catch (error) {
       // Deleted while its creator was still at it: nothing to fill.
       const gone =
         (error as { code?: unknown }).code === "ENOENT" ||
-        !this.app.vault.getAbstractFileByPath(current.path);
+        !this.app.vault.getAbstractFileByPath(path);
       if (gone) return;
       throw error;
     }
     if (content.trim() !== "") return;
     try {
-      await this.apply(type, current);
+      await this.apply(type, file);
     } catch (error) {
       console.error("Shelftype: could not apply type", error);
       new Notice(
-        `Shelftype could not apply ${type.label} to ${current.path}: ${(error as Error).message}`,
+        `Shelftype could not apply ${type.label} to ${file.path}: ${(error as Error).message}`,
       );
     }
+  }
+
+  /**
+   * Settles when the metadata cache next reads a note, or when the note is
+   * deleted or renamed first.
+   */
+  private nextRead(file: TFile): Promise<void> {
+    const { metadataCache, vault } = this.app;
+    return new Promise(resolve => {
+      const done = (changed: TAbstractFile) => {
+        if (changed !== file) return;
+        metadataCache.offref(read);
+        vault.offref(deleted);
+        vault.offref(renamed);
+        resolve();
+      };
+      const read = metadataCache.on("changed", done);
+      const deleted = vault.on("delete", done);
+      const renamed = vault.on("rename", done);
+    });
   }
 
   private async afterWrite(

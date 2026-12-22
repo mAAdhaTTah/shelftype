@@ -12,6 +12,7 @@ type TestPlugin = Pick<
   | "api"
   | "saveSettings"
   | "loadData"
+  | "notifier"
 > & { host: EditorHost };
 type TestApp = App & {
   plugins: { plugins: Record<string, unknown> & { shelftype: TestPlugin } };
@@ -243,6 +244,52 @@ export function throttle(enabled: boolean) {
   const previous = contents.getBackgroundThrottling();
   contents.setBackgroundThrottling(enabled);
   return previous;
+}
+
+/**
+ * Delays every `setTimeout` by a minute, as Chromium does to a window that
+ * has been in the background for a while. Obsidian's `sleep` and `debounce`
+ * go through it too. In-page `until` and `sleep` stall as well, so wait from
+ * Node while timers are slow. `restoreTimers` puts the real one back and
+ * reruns the delayed callbacks at their own delay.
+ */
+let restore: (() => void) | undefined;
+export function slowTimers(extra = 60_000) {
+  if (restore) throw new Error("Timers are already slowed");
+  const saved = (["setTimeout", "clearTimeout"] as const).map(
+    name => [name, Object.getOwnPropertyDescriptor(window, name)!] as const,
+  );
+  const realSet = window.setTimeout.bind(window);
+  const realClear = window.clearTimeout.bind(window);
+  const pending = new Map<number, () => void>();
+  window.setTimeout = ((
+    handler: (...args: unknown[]) => void,
+    ms = 0,
+    ...args: unknown[]
+  ) => {
+    const id = realSet(() => {
+      pending.delete(id);
+      handler(...args);
+    }, ms + extra);
+    pending.set(id, () => realSet(handler, ms, ...args));
+    return id;
+  }) as typeof window.setTimeout;
+  window.clearTimeout = ((id?: number) => {
+    if (id !== undefined) pending.delete(id);
+    realClear(id);
+  }) as typeof window.clearTimeout;
+  restore = () => {
+    for (const [name, descriptor] of saved)
+      Object.defineProperty(window, name, descriptor);
+    for (const [id, rerun] of pending) {
+      realClear(id);
+      rerun();
+    }
+  };
+}
+export function restoreTimers() {
+  restore?.();
+  restore = undefined;
 }
 
 export async function openForm(command: string) {
