@@ -111,6 +111,53 @@ fields:
     expect(inputFields(type!).map(f => f.name)).toEqual(["date"]);
   });
 
+  describe("icon", () => {
+    const definition = `---
+label: Book
+icon: calndar
+---`;
+    const parseWith = (isIcon?: (name: string) => boolean) =>
+      parseTypeDefinition(
+        definition,
+        "book",
+        parse,
+        {},
+        isIcon ? { isIcon } : {},
+      );
+
+    it("reports an unknown icon name at its line and leaves the type without an icon", () => {
+      const { type, problems } = parseWith(() => false);
+      expect(problems).toEqual([
+        {
+          at: "icon",
+          line: 3,
+          problem:
+            '"calndar" is not a Lucide icon name, so the type has no icon.',
+          fix: "Use a Lucide icon name, such as `calendar`. The full list is at lucide.dev/icons.",
+        },
+      ]);
+      expect(type?.name).toBe("book");
+      expect(type?.icon).toBeUndefined();
+    });
+
+    it("keeps an icon name the lookup knows", () => {
+      const seen: string[] = [];
+      const { type, problems } = parseWith(name => {
+        seen.push(name);
+        return true;
+      });
+      expect(problems).toEqual([]);
+      expect(seen).toEqual(["calndar"]);
+      expect(type?.icon).toBe("calndar");
+    });
+
+    it("keeps any icon name when no lookup is given", () => {
+      const { type, problems } = parseWith();
+      expect(problems).toEqual([]);
+      expect(type?.icon).toBe("calndar");
+    });
+  });
+
   it("reports problems without throwing: where, what and the fix", () => {
     const { type, problems } = parseTypeDefinition(
       `---

@@ -59,7 +59,7 @@ Changes to any of these files take effect when the file is saved.
 | `label`       | Name shown to people. Defaults to the name, capitalised.                                |
 | `plural`      | Plural of the label.                                                                    |
 | `description` | One line on what the type is for. Shown by `shelftype:describe`.                        |
-| `icon`        | A Lucide icon name, shown beside the type in Shelftype's settings.                      |
+| `icon`        | A Lucide icon name, shown beside the type in settings. Unknown names are reported.      |
 | `tag`         | The tag that makes a note this type. Defaults to the name.                              |
 | `tags`        | Extra tags given to new notes, such as `inbox`.                                         |
 | `folder`      | Where new notes go, and where empty notes get this type applied.                        |

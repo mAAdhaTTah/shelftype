@@ -7,6 +7,7 @@ import {
   TFile,
   TFolder,
   debounce,
+  getIcon,
 } from "obsidian";
 import { starterDefinition, type NewTypeOptions } from "./core/problems";
 import { ValueError } from "./core/values";
@@ -122,6 +123,7 @@ export class TypeRegistry extends Events {
         folder.name,
         parseYaml,
         parts,
+        { isIcon: name => getIcon(name) !== null },
       );
       if (type && types.has(type.name)) {
         problems.push({

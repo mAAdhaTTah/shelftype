@@ -393,4 +393,54 @@ fields:
       )
       .toBeTruthy();
   });
+  it("reports an unknown icon name with its line and fix", async () => {
+    reserve("_meta/types/gizmo");
+    const definition = (icon: string) =>
+      `---\nfolder: objects/gizmos\nicon: ${icon}\n---\n`;
+    evaluate(async ({ app }, text) => {
+      await app.vault.createFolder("_meta/types/gizmo");
+      await app.vault.create("_meta/types/gizmo/type.md", text);
+    }, definition("calndar"));
+    await waitFor("the unknown icon problem to appear", () =>
+      obReadOnly("shelftype:check").startsWith("1 problem"),
+    );
+    expect
+      .soft(
+        obReadOnly("shelftype:check").split("\n\n")[1],
+        "shelftype:check gives the icon's line, what is wrong, and the fix",
+      )
+      .toEqual(
+        [
+          "_meta/types/gizmo/type.md:3  (icon)",
+          '  "calndar" is not a Lucide icon name, so the type has no icon.',
+          "  Fix: Use a Lucide icon name, such as `calendar`. The full list is at lucide.dev/icons.",
+        ].join("\n"),
+      );
+    expect
+      .soft(
+        evaluate(({ app }) => {
+          const type = app.plugins.plugins.shelftype.registry.get("gizmo");
+          return type ? (type.icon ?? "none") : "not loaded";
+        }),
+        "the type still loads, without an icon",
+      )
+      .toBe("none");
+
+    evaluate(async ({ app }, text) => {
+      const file = app.vault.getFileByPath("_meta/types/gizmo/type.md")!;
+      await app.vault.modify(file, text);
+    }, definition("calendar"));
+    await waitFor("the icon problem to clear", () =>
+      obReadOnly("shelftype:check").startsWith("No problems"),
+    );
+    expect
+      .soft(
+        evaluate(
+          ({ app }) =>
+            app.plugins.plugins.shelftype.registry.get("gizmo")?.icon ?? "none",
+        ),
+        "a real icon name is kept",
+      )
+      .toBe("calendar");
+  });
 });
