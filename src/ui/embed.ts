@@ -311,17 +311,21 @@ export class EmbedManager extends Component {
     const file = view.file;
     const types = file ? this.objects.typesOf(file) : [];
     const mode = view.getMode();
-    // The tab's own sizer, not one of a note embedded in it. The editor
-    // comes first in the tab, and keeps its embeds while reading view shows.
-    const sizer = view.contentEl.querySelector<HTMLElement>(
-      mode === "preview"
-        ? ":scope > .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer"
-        : ":scope > .markdown-source-view .cm-sizer",
-    );
-    placement.update(file, types, mode, position =>
-      mode === "preview"
-        ? readingSlot(sizer, position)
-        : editingSlot(sizer, position),
-    );
+    placement.update(file, types, mode, position => viewSlot(view, position));
   }
+}
+
+/**
+ * Where a position's content goes in a tab, in whichever mode it shows: in
+ * the tab's own sizer, not one of a note embedded in it. The editor comes
+ * first in the tab, and keeps its embeds while reading view shows.
+ */
+export function viewSlot(view: MarkdownView, position: Position): Slot | null {
+  const reading = view.getMode() === "preview";
+  const sizer = view.contentEl.querySelector<HTMLElement>(
+    reading
+      ? ":scope > .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer"
+      : ":scope > .markdown-source-view .cm-sizer",
+  );
+  return reading ? readingSlot(sizer, position) : editingSlot(sizer, position);
 }

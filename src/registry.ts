@@ -51,7 +51,12 @@ export class TypeRegistry extends Events {
   }
 
   owns(file: TAbstractFile): boolean {
-    return file.path.startsWith(`${this.folder}/`);
+    return this.ownsPath(file.path);
+  }
+
+  /** Whether a path is in the types folder. */
+  ownsPath(path: string | undefined): boolean {
+    return path?.startsWith(`${this.folder}/`) ?? false;
   }
 
   async load(): Promise<void> {
@@ -182,8 +187,7 @@ export class TypeRegistry extends Events {
   watch(register: (ref: ReturnType<App["vault"]["on"]>) => void): void {
     const reload = debounce(() => void this.load(), 300, true);
     const onChange = (file: TAbstractFile, oldPath?: string) => {
-      const wasOurs = oldPath?.startsWith(`${this.folder}/`) ?? false;
-      if (this.owns(file) || wasOurs) reload();
+      if (this.owns(file) || this.ownsPath(oldPath)) reload();
     };
     register(this.app.vault.on("create", onChange));
     register(this.app.vault.on("modify", onChange));

@@ -10,13 +10,20 @@ scripting in it. Expect it to change while real types are converted to it.
    `obsidian shelftype:new-type name=book folder=objects/books`. Either
    creates the type's folder and a starter `type.md` that loads as written.
 2. Edit `type.md`. It reloads when saved; nothing needs restarting.
-3. Run `obsidian shelftype:check`. It reports every problem in every
-   definition: the file and line, what is wrong and what Shelftype did about
-   it, and how to fix it. A definition with problems still loads what it
-   can, so a type can be half right and working.
+3. Check for problems. While `type.md` is open, its problems are listed at
+   the top of it, each with its line: click one to go there. When a change
+   leaves a new problem, Shelftype says so in a notice once typing pauses,
+   or straight away for a change made outside the editor, such as by the
+   CLI. Problems that were already there are not announced again. From an
+   agent or a terminal, run `obsidian shelftype:check`. Each problem gives
+   the file and line, what is wrong and what Shelftype did about it, and how
+   to fix it. A definition with problems still loads what it can, so a type
+   can be half right and working.
 
-`obsidian shelftype:docs` prints this document. Problems are also listed in
-Shelftype's settings and in the developer console.
+`obsidian shelftype:docs` prints this document. The **Show problems in type
+definitions** command lists every problem and opens the one chosen at its
+line. Problems are also listed in Shelftype's settings and in the developer
+console.
 
 A problem reads like this:
 
