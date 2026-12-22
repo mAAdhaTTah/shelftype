@@ -7,6 +7,7 @@
  *   obsidian shelftype:new:<type>      create an object, every field a flag
  *                                      (values.<name>, apart from the options)
  *   obsidian shelftype:apply:<type>    give an existing note the type
+ *   obsidian shelftype:set:<type>      set fields of a note that has the type
  *   obsidian shelftype:new-type        start a new type definition
  *   obsidian shelftype:check           problems in the type definitions
  *   obsidian shelftype:docs            the type-definition format
@@ -19,6 +20,8 @@ import type { App, CliData, CliFlags, Plugin, TFile } from "obsidian";
 import {
   applyObjectDescription,
   applyObjectFlags,
+  setObjectDescription,
+  setObjectFlags,
   describeTypeJson,
   describeTypeText,
   fieldFlag,
@@ -52,6 +55,7 @@ function overview(deps: Deps): string {
     "  shelftype:describe type=<name>  Show a type's fields, value formats and an example",
     "  shelftype:new:<type>            Create an object; each field is a values.<name> flag",
     "  shelftype:apply:<type> path=<note>  Give an existing note a type; fields as for new",
+    "  shelftype:set:<type> path=<note>    Set fields of a note of the type; values.<name>= clears one",
     "  shelftype:new-type name=<name>  Start a new type: writes a starter type.md",
     "  shelftype:check                 Report problems in the type definitions",
     "  shelftype:docs                  Print the type-definition format",
@@ -118,12 +122,8 @@ async function createFromCli(
   params: CliData,
 ): Promise<string> {
   // Read the definition as it is now, not as it was at registration.
-  const type = deps.registry.get(typeName);
-  if (!type) {
-    return fail(
-      `the type "${typeName}" is no longer defined: its definition was removed or stopped loading. Run shelftype:check to see why, and shelftype:types for the types there are.`,
-    );
-  }
+  const type = typeNamed(deps, typeName);
+  if (typeof type === "string") return type;
   try {
     const values = fieldValues(type, params, newObjectFlags(type));
     const options: { date?: string; content?: string } = {};
@@ -153,6 +153,7 @@ function fieldValues(
   type: TypeDef,
   params: CliData,
   flags: Record<string, FlagSpec>,
+  { clear = false } = {},
 ): Record<string, unknown> {
   const unknown = Object.keys(params).filter(key => !(key in flags));
   if (unknown.length > 0) {
@@ -171,9 +172,10 @@ function fieldValues(
   for (const field of inputFields(type)) {
     const flag = fieldFlag(field.name);
     const raw = params[flag];
-    if (raw !== undefined && flag in flags) {
-      values[field.name] = parseValue(field, raw);
-    }
+    if (raw === undefined || !(flag in flags)) continue;
+    // With `clear`, an empty value removes the field, whatever its type.
+    values[field.name] =
+      clear && raw.trim() === "" ? null : parseValue(field, raw);
   }
   return values;
 }
@@ -191,23 +193,63 @@ function choice<T extends string>(
   );
 }
 
-async function applyFromCli(
-  deps: Deps,
-  typeName: string,
-  params: CliData,
-): Promise<string> {
-  const type = deps.registry.get(typeName);
-  if (!type) {
-    return fail(
-      `the type "${typeName}" is no longer defined: its definition was removed or stopped loading. Run shelftype:check to see why, and shelftype:types for the types there are.`,
-    );
-  }
+/** The note a command's `path` flag names, or the error to print. */
+function noteAt(deps: Deps, params: CliData): TFile | string {
   const path = params.path;
   if (path === undefined || path === "true") {
     return fail("path: give the note, as path=<vault path to the note>.");
   }
   const file = deps.app.vault.getFileByPath(path.replace(/^\/+/, ""));
-  if (!file) return fail(`path: there is no note at ${path}.`);
+  return file ?? fail(`path: there is no note at ${path}.`);
+}
+
+/** The type a per-type command was registered for, or the error to print. */
+function typeNamed(deps: Deps, typeName: string): TypeDef | string {
+  return (
+    deps.registry.get(typeName) ??
+    fail(
+      `the type "${typeName}" is no longer defined: its definition was removed or stopped loading. Run shelftype:check to see why, and shelftype:types for the types there are.`,
+    )
+  );
+}
+
+async function setFromCli(
+  deps: Deps,
+  typeName: string,
+  params: CliData,
+): Promise<string> {
+  const type = typeNamed(deps, typeName);
+  if (typeof type === "string") return type;
+  const file = noteAt(deps, params);
+  if (typeof file === "string") return file;
+  try {
+    const values = fieldValues(type, params, setObjectFlags(type), {
+      clear: true,
+    });
+    await deps.objects.setValues(type, file, values);
+    if (params.open !== undefined) {
+      await deps.app.workspace.getLeaf(false).openFile(file);
+    }
+    return file.path;
+  } catch (error) {
+    const message = (error as Error).message;
+    return fail(
+      error instanceof ValueError
+        ? `${message}\nRun shelftype:describe type=${typeName} for every field's format.`
+        : message,
+    );
+  }
+}
+
+async function applyFromCli(
+  deps: Deps,
+  typeName: string,
+  params: CliData,
+): Promise<string> {
+  const type = typeNamed(deps, typeName);
+  if (typeof type === "string") return type;
+  const file = noteAt(deps, params);
+  if (typeof file === "string") return file;
   try {
     const values = fieldValues(type, params, applyObjectFlags(type));
     const options: ApplyTypeOptions = { values };
@@ -359,7 +401,7 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
     null,
     () => typeDefinitionDocs,
   );
-  // One `new` command per creatable type and one `apply` command per type,
+  // One `new` command per creatable type, and `apply` and `set` per type,
   // kept in step with the definitions.
   const commands = [
     {
@@ -375,6 +417,13 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       describe: applyObjectDescription,
       flags: applyObjectFlags,
       run: applyFromCli,
+    },
+    {
+      prefix: "shelftype:set:",
+      wants: () => true,
+      describe: setObjectDescription,
+      flags: setObjectFlags,
+      run: setFromCli,
     },
   ];
   // What `obsidian help` shows for a command; a change means re-register.

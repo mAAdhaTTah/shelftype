@@ -260,6 +260,26 @@ The CLI does the same without a form:
 `obsidian shelftype:apply:<type> path=<note> values.title=…`, with the options
 above as flags of the same names.
 
+## Changing the fields of a typed note
+
+`setFields` changes some fields of a note that already has the type, and
+nothing else: no defaults, tags, body or move. A value that is empty (`null`,
+`""` or `[]`) removes the field. A note without the type's tag, a name that
+is not one of the type's fields, or clearing a required field is an error,
+and every value is checked before anything is written.
+
+```js
+await app.plugins.plugins.shelftype.api.setFields(
+  "objects/people/Ada Lovelace.md", // a TFile or a vault path
+  "person",
+  { company: "Analytical Engines", linkedin: null },
+);
+```
+
+On the CLI it is `obsidian shelftype:set:<type> path=<note> values.<name>=…`.
+An empty flag, such as `values.linkedin=`, clears the field. For a field that
+comes from a mixin, use the mixin's command: `shelftype:set:web`.
+
 ## The fields panel
 
 A note that has a type shows the type's fields as a form where its
@@ -360,8 +380,8 @@ type from a note.
 
 ## The CLI's value formats
 
-Fields are given to `shelftype:new:<type>` and `shelftype:apply:<type>` as
-`values.<name>` flags, such as `values.first_name=Ada`, so they never clash
+Fields are given to `shelftype:new:<type>`, `shelftype:apply:<type>` and
+`shelftype:set:<type>` as `values.<name>` flags, such as `values.first_name=Ada`, so they never clash
 with the commands' own options. A field given by its bare name is an error. The prefix matches the `values`
 option of `applyType`.
 

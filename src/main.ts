@@ -70,6 +70,15 @@ export interface ShelftypeApi {
     type: string,
     options?: ApplyTypeApiOptions,
   ): Promise<ApplyTypeResult>;
+  /**
+   * Set fields of a note that has the type, and change nothing else. An
+   * empty value (null, "" or []) removes the field. Resolves to the path.
+   */
+  setFields(
+    file: TFile | string,
+    type: string,
+    values: Record<string, unknown>,
+  ): Promise<{ path: string }>;
 }
 
 /**
@@ -89,6 +98,7 @@ export default class ShelftypePlugin extends Plugin {
   private typeCommands = new Set<string>();
   readonly api: ShelftypeApi = {
     applyType: (file, type, options) => this.applyType(file, type, options),
+    setFields: (file, type, values) => this.setFields(file, type, values),
   };
 
   async onload(): Promise<void> {
@@ -361,25 +371,8 @@ export default class ShelftypePlugin extends Plugin {
     typeName: string,
     options: ApplyTypeApiOptions = {},
   ): Promise<ApplyTypeResult> {
-    const type = this.registry.get(typeName);
-    if (!type) {
-      const known = this.registry
-        .all()
-        .map(t => t.name)
-        .join(", ");
-      throw new ValueError(
-        `type: there is no type named "${typeName}". The types are: ${known || "(none)"}.`,
-      );
-    }
-    const file =
-      typeof target === "string"
-        ? this.app.vault.getFileByPath(normalizePath(target))
-        : target;
-    if (!(file instanceof TFile)) {
-      throw new ValueError(
-        `file: there is no note at ${typeof target === "string" ? target : target.path}.`,
-      );
-    }
+    const type = this.typeNamed(typeName);
+    const file = this.noteAt(target);
     const { form, ...rest } = options;
     const values = this.objects.checkGiven(type, rest.values ?? {});
     const fields = form ? this.formFields(type, form) : [];
@@ -412,6 +405,40 @@ export default class ShelftypePlugin extends Plugin {
         },
       }).open();
     });
+  }
+
+  async setFields(
+    target: TFile | string,
+    typeName: string,
+    values: Record<string, unknown>,
+  ): Promise<{ path: string }> {
+    const type = this.typeNamed(typeName);
+    const file = this.noteAt(target);
+    await this.objects.setValues(type, file, values);
+    return { path: file.path };
+  }
+
+  private typeNamed(name: string): TypeDef {
+    const type = this.registry.get(name);
+    if (type) return type;
+    const known = this.registry
+      .all()
+      .map(t => t.name)
+      .join(", ");
+    throw new ValueError(
+      `type: there is no type named "${name}". The types are: ${known || "(none)"}.`,
+    );
+  }
+
+  private noteAt(target: TFile | string): TFile {
+    const file =
+      typeof target === "string"
+        ? this.app.vault.getFileByPath(normalizePath(target))
+        : target;
+    if (file instanceof TFile) return file;
+    throw new ValueError(
+      `file: there is no note at ${typeof target === "string" ? target : target.path}.`,
+    );
   }
 
   /** The fields a form option asks for. */

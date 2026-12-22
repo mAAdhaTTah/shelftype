@@ -110,6 +110,27 @@ export function applyObjectFlags(type: TypeDef): Record<string, FlagSpec> {
   return flags;
 }
 
+/** The flags of `shelftype:set:<type>`: the note, then `values.<name>` ones. */
+export function setObjectFlags(type: TypeDef): Record<string, FlagSpec> {
+  const flags: Record<string, FlagSpec> = {
+    path: {
+      value: "<path>",
+      description: `The ${type.label.toLowerCase()} note to change, as a vault path`,
+      required: true,
+    },
+    open: { description: "Open the note in Obsidian" },
+  };
+  // Only the fields given change, so none is required.
+  for (const field of inputFields(type)) {
+    flags[fieldFlag(field.name)] = fieldFlagSpec(field, false);
+  }
+  return flags;
+}
+
+export function setObjectDescription(type: TypeDef): string {
+  return `Set fields of an existing ${type.label.toLowerCase()} note and change nothing else. An empty value clears a field. Prints the note's path`;
+}
+
 export function applyObjectDescription(type: TypeDef): string {
   return `Give an existing note the ${type.label.toLowerCase()} type: values, tags, body template, folder and name, with no form. Prints the note's path`;
 }
@@ -210,6 +231,7 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
       example: exampleCommand(type),
     },
     apply: { command: `shelftype:apply:${type.name}` },
+    set: { command: `shelftype:set:${type.name}` },
   };
 }
 
@@ -255,6 +277,9 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push(`  ${exampleCommand(type)}`);
   lines.push(
     `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus values.<name> flags.`,
+  );
+  lines.push(
+    `Change fields of one of its notes: obsidian shelftype:set:${type.name} path=<note> plus values.<name> flags; values.<name>= clears a field.`,
   );
   lines.push(
     "Each field is a values.<name> flag. Lists take comma-separated items or a JSON array; lists of objects and objects take JSON. Links take a note name.",
