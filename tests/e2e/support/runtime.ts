@@ -12,6 +12,7 @@ type TestPlugin = Pick<
   | "api"
   | "saveSettings"
   | "loadData"
+  | "notifier"
 > & { host: EditorHost };
 type TestApp = App & {
   plugins: { plugins: Record<string, unknown> & { shelftype: TestPlugin } };

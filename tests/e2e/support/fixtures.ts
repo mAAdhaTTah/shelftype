@@ -36,7 +36,7 @@ beforeEach(() => {
   return () => {
     evaluate(
       async (
-        { app, until, closeModals, closePreviews, note },
+        { app, until, closeModals, closePreviews, clearNotices, note },
         paths,
         originals,
       ) => {
@@ -53,12 +53,20 @@ beforeEach(() => {
         }
         await until(
           () => {
-            const { registry } = app.plugins.plugins.shelftype;
-            return registry.all().length === 5 && registry.problems.size === 0;
+            const { registry, notifier } = app.plugins.plugins.shelftype;
+            // A reload the notifier has not settled yet would carry this
+            // test's problems into the next one.
+            return (
+              registry.all().length === 5 &&
+              registry.problems.size === 0 &&
+              notifier.idle
+            );
           },
           8000,
-          "the bundled types and clean diagnostics to be restored",
+          "the bundled types, clean diagnostics and a settled notifier",
         );
+        // A notice outlives its test; the next would take it for its own.
+        clearNotices();
       },
       [...created],
       originals,

@@ -131,6 +131,7 @@ export default class ShelftypePlugin extends Plugin {
   objects!: ObjectService;
   private embeds!: EmbedManager;
   private banner!: ProblemBanner;
+  notifier!: ProblemNotifier;
   private panel!: FieldsPanel;
   private host!: EditorHost;
   /** IDs of the per-type commands currently registered. */
@@ -177,7 +178,7 @@ export default class ShelftypePlugin extends Plugin {
     this.registerMarkdownPostProcessor((_el, ctx) => this.embeds.onRender(ctx));
     this.banner = this.addChild(new ProblemBanner(this.app, this.registry));
     // Loaded before the first reload, so it takes what is there as known.
-    this.addChild(
+    this.notifier = this.addChild(
       new ProblemNotifier(this.app, this.registry, () =>
         showProblems(this.app, this.registry),
       ),
