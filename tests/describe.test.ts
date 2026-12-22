@@ -48,6 +48,7 @@ describe("newObjectFlags", () => {
     expect(Object.keys(flags)).toEqual([
       "content",
       "open",
+      "with",
       "values.date",
       "values.title",
       "values.venue",
@@ -76,7 +77,7 @@ describe("newObjectFlags", () => {
 
   it("gives a periodic type a date option and hides computed fields", () => {
     const flags = newObjectFlags(daily);
-    expect(Object.keys(flags)).toEqual(["date", "content", "open"]);
+    expect(Object.keys(flags)).toEqual(["date", "content", "open", "with"]);
     expect(flags.date?.description).toMatch(/default: today/);
   });
 });

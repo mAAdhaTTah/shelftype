@@ -57,6 +57,11 @@ export function newObjectFlags(type: TypeDef): Record<string, FlagSpec> {
     description: "Text to add after the type's body template",
   };
   flags.open = { description: "Open the new note in Obsidian" };
+  flags.with = {
+    value: "<type,type>",
+    description:
+      "Other types the note is too, such as web. Their fields are values.<name> flags as well",
+  };
   for (const field of inputFields(type)) {
     if (type.periodic && field.name === "date") continue;
     // A required field with a default need not be given.
@@ -286,6 +291,11 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push(
     `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus values.<name> flags.`,
   );
+  if (isCreatable(type)) {
+    lines.push(
+      `Create it as other types too: add with=<type,type>, and values.<name> flags for their fields.`,
+    );
+  }
   lines.push(
     `List its notes: obsidian shelftype:list type=${type.name}, with fields=<a,b> for columns. Read one: obsidian shelftype:get path=<note>.`,
   );
