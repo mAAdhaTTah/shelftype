@@ -58,14 +58,16 @@ describe("Settings type discovery", () => {
             () => {
               const shown = settings.shown();
               return (
-                registry.get("gizmo")?.icon === unknownIcon &&
+                registry.get("gizmo") !== undefined &&
+                registry.get("gizmo")?.icon === undefined &&
                 shown.types.includes("Gizmo") &&
                 !shown.icons.includes("Gizmo") &&
+                shown.problems.includes(`${gizmo}/type.md:2`) &&
                 shown
               );
             },
             8000,
-            "the unknown icon to fall back to a text row",
+            "the unknown icon to be reported and the row to fall back to text",
           );
           await app.vault.modify(
             file,
@@ -104,7 +106,19 @@ describe("Settings type discovery", () => {
         problems: ["_meta/types/gizmo/type.md:6"],
         empty: false,
       });
-    expect.soft(invalidIcon).toEqual({ ...added, icons: TYPES });
+    expect
+      .soft(
+        invalidIcon,
+        "an unknown icon is a problem, and the row has no icon",
+      )
+      .toEqual({
+        ...added,
+        icons: TYPES,
+        problems: [
+          "_meta/types/gizmo/type.md:2",
+          "_meta/types/gizmo/type.md:6",
+        ],
+      });
     expect.soft(iconless).toEqual({
       ...added,
       icons: TYPES,

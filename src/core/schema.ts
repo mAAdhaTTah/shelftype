@@ -799,12 +799,15 @@ const stringList = (raw: unknown): string[] =>
  * @param folderName the type folder's name, the default type name
  * @param parseYaml a YAML parser (Obsidian's in the app)
  * @param parts the text of the files beside `type.md`
+ * @param checks lookups that need the app; a check left out is skipped
+ * @param checks.isIcon whether a name is an icon Obsidian can draw
  */
 export function parseTypeDefinition(
   text: string,
   folderName: string,
   parseYaml: (yaml: string) => unknown,
   parts: TypeParts = {},
+  checks: { isIcon?: (name: string) => boolean } = {},
 ): ParsedTypeDef {
   const problems: Problem[] = [];
   const lines = new Lines(text);
@@ -932,7 +935,18 @@ export function parseTypeDefinition(
   const description = str(raw.description);
   if (description !== undefined) type.description = description;
   const icon = str(raw.icon);
-  if (icon !== undefined) type.icon = icon;
+  if (icon !== undefined) {
+    if (checks.isIcon?.(icon) ?? true) {
+      type.icon = icon;
+    } else {
+      report(
+        ctx,
+        `"${icon}" is not a Lucide icon name, so the type has no icon.`,
+        "Use a Lucide icon name, such as `calendar`. The full list is at lucide.dev/icons.",
+        "icon",
+      );
+    }
+  }
 
   const periodic = str(raw.periodic);
   if (periodic !== undefined) {
