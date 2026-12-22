@@ -87,7 +87,7 @@ In Obsidian:
 - **Reload type definitions**. Definitions also reload when anything in the
   types folder changes.
 
-On the Obsidian CLI (desktop, Obsidian 1.12.2 or later):
+On the Obsidian CLI (desktop):
 
 ```sh
 obsidian shelftype                        # what Shelftype is, and the types
@@ -131,7 +131,7 @@ npm run build -- --vault /path/to/your/vault
 
 That builds the plugin into `<vault>/.obsidian/plugins/shelftype/`. Enable
 Shelftype under Community plugins. Without `--vault`, the build goes to
-`dist/shelftype/`.
+`dist/shelftype/`. Shelftype needs Obsidian 1.14 or later.
 
 ## Developing
 

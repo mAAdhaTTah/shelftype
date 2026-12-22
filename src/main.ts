@@ -92,7 +92,10 @@ export default class ShelftypePlugin extends Plugin {
       },
     };
     this.embeds = this.addChild(new EmbedManager(this.app, this.objects));
-    this.addSettingTab(new ShelftypeSettingTab(this.app, this));
+    const settingTab = new ShelftypeSettingTab(this.app, this);
+    this.addSettingTab(settingTab);
+    // Settings search indexes the tab's definitions, which list the types.
+    this.registerEvent(this.registry.on("change", () => settingTab.update()));
     // Hovering a link in a field shows the note, as in the properties view.
     this.registerHoverLinkSource(HOVER_SOURCE, {
       display: "Shelftype",

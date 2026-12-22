@@ -171,7 +171,7 @@ const cleanup = () =>
         await app.vault.modify(file, content);
       }
     }
-    for (const path of ["objects/gadgets", "_meta/types/gadget", "objects/books", "_meta/types/book", "objects/recipes", "_meta/types/recipe", "_meta/types/loose.md"]) {
+    for (const path of ["objects/gadgets", "_meta/types/gadget", "_meta/types/gizmo", "objects/books", "_meta/types/book", "objects/recipes", "_meta/types/recipe", "_meta/types/loose.md"]) {
       const folder = app.vault.getAbstractFileByPath(path);
       if (folder) await app.vault.delete(folder, true);
     }
@@ -1377,6 +1377,158 @@ views:
     },
   );
   await waitFor(() => obReadOnly("shelftype:check").startsWith("No problems"));
+
+  // ---------------------------------------------------------------------
+  group("The settings tab");
+  // The tab, its type rows and problems, and what settings search finds.
+  const settingsTab = `
+    const setting = app.setting;
+    const tab = () => setting.activeTab;
+    const shown = () => {
+      const el = tab().containerEl;
+      const rows = [...el.querySelectorAll(".setting-item")].filter(
+        row => row.offsetParent !== null,
+      );
+      return {
+        headings: rows
+          .filter(row => row.classList.contains("setting-item-heading"))
+          .map(row => row.innerText.trim()),
+        types: [...el.querySelectorAll(".shelftype-type-icon")].map(
+          icon => icon.parentElement.innerText.trim(),
+        ),
+        problems: [...el.querySelectorAll(".shelftype-problem")]
+          .filter(row => row.offsetParent !== null)
+          .map(row => row.querySelector(".setting-item-name").innerText),
+        empty: el.innerText.includes("No types found in the types folder."),
+      };
+    };
+    const search = async query => {
+      setting.searchComponent.setValue(query);
+      setting.searchComponent.inputEl.dispatchEvent(new Event("input"));
+      await sleep(300);
+      const found = setting.searchResultsEl.innerText;
+      setting.searchComponent.setValue("");
+      setting.searchComponent.inputEl.dispatchEvent(new Event("input"));
+      return found;
+    };
+    setting.open();
+    setting.openTabById("shelftype");
+    await sleep(300);
+  `;
+  const tabShown = ev(`
+    ${settingsTab}
+    try {
+      return { ...shown(), search: await search("interaction") };
+    } finally {
+      setting.close();
+    }
+  `);
+  expectEqual(
+    "the tab lists each type with its icon, and no problems",
+    { ...tabShown, search: undefined },
+    {
+      headings: ["Defined types"],
+      types: ["Daily", "Interaction", "Person", "Web", "Weekly"],
+      problems: [],
+      empty: false,
+    },
+  );
+  check(
+    "settings search finds a type by name",
+    /Shelftype\s+Interaction/.test(tabShown.search),
+    tabShown.search,
+  );
+
+  const gizmo = "_meta/types/gizmo";
+  const liveTab = ev(`
+    ${settingsTab}
+    try {
+      await app.vault.createFolder("${gizmo}");
+      await app.vault.create("${gizmo}/type.md", "---\\nicon: wrench\\nfolder: objects/gizmos\\nfields:\\n  - name: name\\n    type: nope\\n---\\n");
+      const added = await until(() => shown().types.includes("Gizmo") && shown());
+      const found = await search("gizmo");
+      await app.vault.delete(app.vault.getAbstractFileByPath("${gizmo}"), true);
+      const removed = await until(() => !shown().types.includes("Gizmo") && shown());
+      return { added, found, removed };
+    } finally {
+      setting.close();
+    }
+  `);
+  expectEqual(
+    "a new type shows in the open tab, and its problem under Problems",
+    {
+      types: liveTab.added.types,
+      headings: liveTab.added.headings,
+      problems: liveTab.added.problems,
+    },
+    {
+      types: ["Daily", "Gizmo", "Interaction", "Person", "Web", "Weekly"],
+      headings: ["Defined types", "Problems"],
+      problems: ["_meta/types/gizmo/type.md:6"],
+    },
+  );
+  check(
+    "settings search finds the new type",
+    /Shelftype\s+Gizmo/.test(liveTab.found),
+    liveTab.found,
+  );
+  expectEqual(
+    "deleting the type takes it and its problem out of the tab",
+    {
+      headings: liveTab.removed.headings,
+      problems: liveTab.removed.problems,
+    },
+    { headings: ["Defined types"], problems: [] },
+  );
+
+  const folderChange = ev(`
+    ${settingsTab}
+    const plugin = app.plugins.plugins.shelftype;
+    const input = tab().containerEl.querySelector("input");
+    const enter = value => {
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    try {
+      enter("_meta/no-such");
+      await sleep(300);
+      const whileTyping = {
+        saved: (await plugin.loadData()).typesFolder,
+        types: plugin.registry.all().length,
+      };
+      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      await until(() => plugin.registry.all().length === 0);
+      const afterLeaving = { types: plugin.registry.all().length, empty: shown().empty };
+      enter("  ");
+      await sleep(300);
+      setting.close();
+      await until(() => plugin.registry.all().length > 0);
+      return {
+        whileTyping,
+        afterLeaving,
+        cleared: {
+          saved: (await plugin.loadData()).typesFolder,
+          types: plugin.registry.all().length,
+        },
+      };
+    } finally {
+      setting.close();
+      if (plugin.settings.typesFolder !== "_meta/types") {
+        plugin.settings.typesFolder = "_meta/types";
+        await plugin.saveSettings();
+        await plugin.registry.load();
+      }
+    }
+  `);
+  expectEqual(
+    "the types folder saves as typed and reloads types on leaving the field",
+    folderChange,
+    {
+      whileTyping: { saved: "_meta/no-such", types: 5 },
+      afterLeaving: { types: 0, empty: true },
+      cleared: { saved: "_meta/types", types: 5 },
+    },
+  );
 
   // ---------------------------------------------------------------------
   group("A vault with no types");
