@@ -50,8 +50,9 @@ function startApply(path: string, type: string, options: unknown) {
   );
 }
 /**
- * Creates an empty note and starts applyType on it in one step, inside
- * apply-on-create's wait, as a calendar plugin's template does.
+ * Creates an empty note and starts applyType on it in one step, before
+ * Obsidian reads the new note and apply-on-create would fill it, as a
+ * calendar plugin's template does.
  */
 function createAndApply(path: string, type: string, options: unknown) {
   evaluate(
@@ -233,7 +234,7 @@ await app.plugins.plugins.shelftype.api.applyType("Loose day.md", "daily", {
     expect((await applied()).error).toMatch(
       `A note already exists at ${cliInteraction}`,
     );
-    // Longer than apply-on-create waits before filling an empty note.
+    // Long enough for apply-on-create to have filled the note if it would.
     await sleep(1000);
     expect(read(path)).toBe("");
   });
@@ -245,7 +246,7 @@ await app.plugins.plugins.shelftype.api.applyType("Loose day.md", "daily", {
     expect((await applied()).error).toMatch(
       /^colour: the type "interaction" has no such field/,
     );
-    // Longer than apply-on-create waits before filling an empty note.
+    // Long enough for apply-on-create to have filled the note if it would.
     await sleep(1000);
     expect(read(path)).toBe("");
   });
@@ -334,14 +335,11 @@ describe("Applying a type through its form", () => {
   it("leaves the note untouched when the form is cancelled", async () => {
     const path = `${INTERACTIONS}/Waiting.md`;
     reserve(path);
-    evaluate(async ({ app }, path) => {
-      await app.vault.create(path, "");
-    }, path);
-    startApply(path, "interaction", { values: eventValues, form: true });
+    createAndApply(path, "interaction", { values: eventValues, form: true });
     evaluate(async ({ until }) => {
       await until(() => document.querySelector(".modal.shelftype-form"));
     });
-    // Longer than apply-on-create waits before filling an empty note.
+    // Long enough for apply-on-create to have filled the note if it would.
     await sleep(1000);
     expect.soft(read(path), "apply-on-create stays off while open").toBe("");
     evaluate(async ({ closeModals }) => {

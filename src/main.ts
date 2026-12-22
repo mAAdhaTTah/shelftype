@@ -9,6 +9,7 @@ import {
 } from "obsidian";
 import { queryBases } from "./bases";
 import { registerCli } from "./cli";
+import { coalesce } from "./core/coalesce";
 import { combineTypes, typeRemoval } from "./core/compose";
 import {
   inputFields,
@@ -336,22 +337,26 @@ export default class ShelftypePlugin extends Plugin {
         }),
       );
 
-      const refresh = debounce(
-        () => {
-          this.panel.refreshAll();
-          this.embeds.refreshAll();
-          this.banner.refreshAll();
-        },
-        50,
-        true,
+      const refreshAll = () => {
+        this.panel.refreshAll();
+        this.embeds.refreshAll();
+        this.banner.refreshAll();
+      };
+      // Workspace changes come from someone using Obsidian, and a view may
+      // still be building its contents when they fire, so wait a moment.
+      const afterLayout = debounce(refreshAll, 50, true);
+      this.registerEvent(this.app.workspace.on("layout-change", afterLayout));
+      this.registerEvent(this.app.workspace.on("file-open", afterLayout));
+      this.registerEvent(
+        this.app.workspace.on("active-leaf-change", afterLayout),
       );
-      this.registerEvent(this.app.workspace.on("layout-change", refresh));
-      this.registerEvent(this.app.workspace.on("file-open", refresh));
-      this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
-      this.registerEvent(this.app.metadataCache.on("changed", refresh));
-      this.registerEvent(this.app.vault.on("rename", refresh));
-      this.registerEvent(this.registry.on("change", refresh));
-      refresh();
+      // Notes and types can change while Obsidian is in the background,
+      // where timers are held back, so these refresh without one.
+      const afterChange = coalesce(refreshAll);
+      this.registerEvent(this.app.metadataCache.on("changed", afterChange));
+      this.registerEvent(this.app.vault.on("rename", afterChange));
+      this.registerEvent(this.registry.on("change", afterChange));
+      afterLayout();
     });
   }
 
