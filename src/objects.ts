@@ -654,7 +654,18 @@ export class ObjectService {
     if (!(current instanceof TFile)) return;
     const type = this.typeForNewNote(current);
     if (!type) return;
-    if ((await this.app.vault.read(current)).trim() !== "") return;
+    let content: string;
+    try {
+      content = await this.app.vault.read(current);
+    } catch (error) {
+      // Deleted while its creator was still at it: nothing to fill.
+      const gone =
+        (error as { code?: unknown }).code === "ENOENT" ||
+        !this.app.vault.getAbstractFileByPath(current.path);
+      if (gone) return;
+      throw error;
+    }
+    if (content.trim() !== "") return;
     try {
       await this.apply(type, current);
     } catch (error) {
