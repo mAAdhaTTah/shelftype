@@ -3,6 +3,7 @@
  * from the moment factory it is handed.
  */
 import type { Periodicity, Relation } from "./schema";
+import { ValueError } from "./values";
 
 /** The subset of moment.js used here. */
 export interface MomentLike {
@@ -33,6 +34,24 @@ export const RELATION_PERIOD: Partial<Record<Relation, Periodicity>> = {
   quarter: "quarterly",
   year: "yearly",
 };
+
+/**
+ * The start of the period a given date falls in. The date is strict
+ * `YYYY-MM-DD`; anything else is an error naming the `date` option.
+ */
+export function periodStart(
+  moment: MomentFactory,
+  raw: string,
+  periodicity: Periodicity,
+): MomentLike {
+  const date = moment(raw, "YYYY-MM-DD", true);
+  if (!date.isValid()) {
+    throw new ValueError(
+      `date: expected a date as YYYY-MM-DD, got "${raw}". Any date in the note's period will do.`,
+    );
+  }
+  return date.startOf(PERIODS[periodicity].unit);
+}
 
 export interface Neighbours {
   previous?: string;

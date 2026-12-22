@@ -251,6 +251,39 @@ periodic. It does not matter what created the file: Calendar, Periodic Notes,
 the file explorer, a sync client, or an agent writing to disk. A file that
 already has content is left alone. This can be turned off in settings.
 
+## Creating a note from a script
+
+`createObject` creates a note, as `obsidian shelftype:new:<type>` does, from a
+script or another plugin:
+
+```js
+const { path, cancelled } =
+  await app.plugins.plugins.shelftype.api.createObject("person", {
+    values: { first_name: "Ada", last_name: "Lovelace", slug: "ada" },
+    with: ["web"],
+    form: true,
+    open: true,
+  });
+```
+
+The options, with their defaults first:
+
+| Option    | Values                                 | What it does                                                                                                                                                  |
+| --------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `values`  | field values                           | Values in the shape the frontmatter takes, checked as `applyType` checks them. Fields left out take their defaults.                                           |
+| `with`    | type names                             | Other types the note is created as too. They add their tags, fields and form fields; the path and body come from the type.                                    |
+| `date`    | today, `YYYY-MM-DD`                    | Periodic types only: any date in the note's period. Give a periodic note's date here, not in `values`.                                                        |
+| `content` | none, Markdown                         | Added after the body template.                                                                                                                                |
+| `form`    | `false`, `true`, a list of field names | Ask for values first: `true` shows the `form` fields of the type and of the types in `with`, prefilled from `values`. A periodic type also asks for its date. |
+| `open`    | `false`, `true`                        | Open the new note.                                                                                                                                            |
+
+It resolves with `{ path }`. Every check, including whether the note's name
+is free, runs before anything is written: on a failure the promise rejects
+and nothing is created. A periodic note that already exists is an error too,
+where the "New" command would open it. With a form, a failure shows in the
+form instead, so it can be fixed and submitted again; cancelling resolves
+with `{ cancelled: true }`, and no path, and creates nothing.
+
 ## Typing a note that already exists
 
 `applyType` gives an existing note a type, with values from a script or
@@ -429,8 +462,7 @@ alike.
 ## Notes with more than one type
 
 A note can carry several type tags and so be several types at once: an essay
-that is also a `web` page, a map that is also an effort. The model for this
-is fixed even though only part of it is built so far.
+that is also a `web` page, a map that is also an effort.
 
 **Which types a note has.** Every defined type whose tag is among the note's
 tags. Identity is by tag, never by folder.
@@ -453,11 +485,10 @@ tag order alone decides.
 both belong to the type it was created as, which is its primary type:
 
 - _Path._ Creation uses the primary type's `folder` and `filename`, and so
-  does renaming a note from its fields. Adding a type later never moves or
-  renames the note.
+  does renaming a note from its fields. Adding or removing a type later never
+  moves or renames the note.
 - _Body template._ `template.md` is used once, at creation, from the type
-  being created.
-  Adding a type later never touches the body.
+  being created. Adding or removing a type later never touches the body.
 - _Apply on create._ An empty note takes the type of the folder it appeared
   in.
 
@@ -467,11 +498,49 @@ note has no value. Nothing else changes. It is `applyType` with
 `frontmatter: "fill-empty"`, `body: "keep"`, `location: "keep"` and no
 Templater.
 
-**Mixins** are types with no `filename`, such as `web`. They exist only to be
-added, so they have no creation command.
+**Creating a note as several types** happens in one step. The type being
+created is the primary type: its `folder`, `filename` and `template.md` give
+the note its path and body. Each added type gives its tags, its fields and
+their defaults, and its required fields must have values. Any type can be
+added, creatable or mixin, apart from periodic types, whose links come from
+the note's period. The primary type's tags come first in the note's `tags`.
 
-Not built yet: creating a note as several types in one step, and removing a
-type from a note.
+- In the creation form, **Also** lists the other types, mixins first.
+  Ticking one adds its `form` fields below the primary type's.
+- On the CLI, `with=` names the added types, and their fields are
+  `values.<name>` flags like the primary type's:
+  `obsidian shelftype:new:essay with=web values.title=Hello values.slug=hello`.
+  `obsidian help` lists only the primary type's fields.
+
+**Removing a type** takes its tag off the note. The type's extra `tags`, such
+as `inbox`, stay, since they may have been added for another reason. Values of
+fields that only the removed type defines stay too unless you choose to
+delete them; fields another of the note's types defines always stay.
+When the primary type is removed, the rest are ordered as usual, by folder
+and then by tag order. Removing the last type leaves a plain note.
+
+- **Remove a type from this note…** picks one of the note's types. When the
+  type has values no other type defines, it asks whether to keep or delete
+  them.
+- On the CLI: `obsidian shelftype:remove-type path=<note> type=web`, with
+  `fields=remove` to delete those values.
+- From a script, with a `TFile` or a vault path:
+
+  ```js
+  const { path, fields } = await app.plugins.plugins.shelftype.api.removeType(
+    file,
+    "web",
+    {
+      fields: "remove", // default "keep"
+    },
+  );
+  ```
+
+  `fields` lists the keys only that type defined: deleted with
+  `fields: "remove"`, otherwise kept.
+
+**Mixins** are types with no `filename`, such as `web`. They exist only to be
+added, so they have no creation command of their own.
 
 ## Reading notes from the CLI
 

@@ -19,6 +19,7 @@ import {
 } from "./core/links";
 import {
   findNeighbours,
+  periodStart,
   PERIODS,
   RELATION_PERIOD,
   type MomentFactory,
@@ -581,11 +582,7 @@ export class ObjectService {
     given: Values,
     options: CreateOptions = {},
   ): Promise<TFile> {
-    if (!isCreatable(primary)) {
-      throw new ValueError(
-        `The type "${primary.name}" has no "filename", so it cannot be created on its own: it is a mixin. Add it to an existing note with the "Add a type to this note" command, create the note as another type with it added, or give it a "filename:" in its type.md.`,
-      );
-    }
+    this.checkCreatable(primary);
     // One type standing for all of them: the primary's path and body, every
     // type's tags and fields.
     const type = combineTypes(primary, options.with ?? []);
@@ -594,15 +591,10 @@ export class ObjectService {
     let name: string;
     let values: Values;
     if (type.periodic) {
-      if (options.date !== undefined) {
-        date = moment(options.date, "YYYY-MM-DD", true);
-        if (!date.isValid()) {
-          throw new ValueError(
-            `date: expected a date as YYYY-MM-DD, got "${options.date}". Any date in the note's period will do.`,
-          );
-        }
-      }
-      date = date.startOf(PERIODS[type.periodic].unit as "day");
+      date =
+        options.date === undefined
+          ? date.startOf(PERIODS[type.periodic].unit as "day")
+          : (periodStart(momentFactory, options.date, type.periodic) as Moment);
       name = date.format(this.formatOf({ ...type, periodic: type.periodic }));
       const { date: _date, ...rest } = given;
       given = rest;
@@ -635,6 +627,14 @@ export class ObjectService {
     }
     await this.afterWrite(type, file, content, related);
     return file;
+  }
+
+  /** An error unless notes can be created as the type on its own. */
+  checkCreatable(type: TypeDef): void {
+    if (isCreatable(type)) return;
+    throw new ValueError(
+      `The type "${type.name}" has no "filename", so it cannot be created on its own: it is a mixin. Add it to an existing note with the "Add a type to this note" command, create the note as another type with it added, or give it a "filename:" in its type.md.`,
+    );
   }
 
   /**

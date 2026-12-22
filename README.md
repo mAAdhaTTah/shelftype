@@ -81,7 +81,9 @@ In Obsidian:
 
 - **New &lt;type&gt;**, one per type, and **New object…** to pick a type.
 - **Edit this object's fields** puts the cursor in the note's fields panel.
-- **Add a type to this note…** gives an existing note another type.
+- **Add a type to this note…** gives an existing note another type, and
+  **Remove a type from this note…** takes one off. The creation form's
+  **Also** row creates a note as several types at once.
 - **New type…** starts a type: it asks for a name, folder and filename, and
   writes a starter `type.md`.
 - **Reload type definitions**. Definitions also reload when anything in the
@@ -101,6 +103,8 @@ obsidian shelftype:set:person path="objects/people/Ada Lovelace.md" values.compa
 obsidian shelftype:get path="objects/people/Ada Lovelace.md"  # types, values, actions
 obsidian shelftype:list type=person fields=first_name,emails  # a type's notes
 obsidian shelftype:action path=Inbox/Call.md id=remove-from-inbox  # run an action
+obsidian shelftype:new:interaction with=web values.title=Launch values.slug=launch
+obsidian shelftype:remove-type path=Inbox/Call.md type=web   # take a type off
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
 obsidian shelftype:docs                   # the type-definition format
@@ -134,8 +138,11 @@ definitions** goes to any of them.
 - **Dataview** and similar query blocks work inside a header or footer, and
   see the note they are shown on as the current note. That holds in a hover
   preview, an embed or a canvas card too.
-- **Other plugins and scripts** type a note they created with
-  `app.plugins.plugins.shelftype.api.applyType(file, type, options)`. The
+- **Other plugins and scripts** create a note with
+  `app.plugins.plugins.shelftype.api.createObject(type, options)`. See
+  [Creating a note from a script](docs/type-definitions.md#creating-a-note-from-a-script).
+  They type a note they created themselves with
+  `api.applyType(file, type, options)`. The
   Google Calendar plugin's event-note template can pass the event's values
   this way, optionally opening the type's form for the rest. See
   [Typing a note that already exists](docs/type-definitions.md#typing-a-note-that-already-exists).

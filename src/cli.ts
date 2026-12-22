@@ -5,13 +5,15 @@
  *   obsidian shelftype:types           list the types
  *   obsidian shelftype:describe        one type in full
  *   obsidian shelftype:new:<type>      create an object, every field a flag
- *                                      (values.<name>, apart from the options)
+ *                                      (values.<name>, apart from the options);
+ *                                      with=<types> makes it other types too
  *   obsidian shelftype:apply:<type>    give an existing note the type
  *   obsidian shelftype:set:<type>      set fields of a note that has the type
  *   obsidian shelftype:refile          rename a note from its fields
  *   obsidian shelftype:get             a note's types, field values and actions
  *   obsidian shelftype:action          run one of a note's actions
  *   obsidian shelftype:list            the notes of a type, with chosen fields
+ *   obsidian shelftype:remove-type     take a type off a note
  *   obsidian shelftype:new-type        start a new type definition
  *   obsidian shelftype:check           problems in the type definitions
  *   obsidian shelftype:docs            the type-definition format
@@ -41,6 +43,7 @@ import {
   newObjectFlags,
   type FlagSpec,
 } from "./core/describe";
+import { combineTypes } from "./core/compose";
 import {
   inputFields,
   isCreatable,
@@ -60,7 +63,12 @@ import typeDefinitionDocs from "../docs/type-definitions.md";
 import { linkProblemText, type LinkProblem } from "./core/links";
 import { checkReport, type NewTypeOptions } from "./core/problems";
 import { parseValue, ValueError } from "./core/values";
-import type { ApplyTypeOptions, ObjectService, RefileOptions } from "./objects";
+import type {
+  ApplyTypeOptions,
+  CreateOptions,
+  ObjectService,
+  RefileOptions,
+} from "./objects";
 import { unregisterCliHandler } from "./internals";
 import type { TypeRegistry } from "./registry";
 
@@ -81,12 +89,14 @@ function overview(deps: Deps): string {
     "  shelftype:types                 List the types (format=json for full schemas)",
     "  shelftype:describe type=<name>  Show a type's fields, value formats and an example",
     "  shelftype:new:<type>            Create an object; each field is a values.<name> flag",
+    "  shelftype:new:<type> with=<types>  Create an object that is other types too",
     "  shelftype:apply:<type> path=<note>  Give an existing note a type; fields as for new",
     "  shelftype:set:<type> path=<note>    Set fields of a note of the type; values.<name>= clears one",
     "  shelftype:refile path=<note>    Rename a note from its fields, by its type's filename",
     "  shelftype:get path=<note>       Show a note's types, field values and actions",
     "  shelftype:action path=<note> id=<id>  Run one of a note's actions",
     "  shelftype:list type=<name>      List the notes of a type (fields=a,b to choose columns)",
+    "  shelftype:remove-type path=<note> type=<name>  Take a type off a note",
     "  shelftype:new-type name=<name>  Start a new type: writes a starter type.md",
     "  shelftype:check                 Report problems in the type definitions",
     "  shelftype:docs                  Print the type-definition format",
@@ -161,9 +171,13 @@ async function createFromCli(
   const type = typeNamed(deps, typeName);
   if (typeof type === "string") return type;
   try {
-    const values = fieldValues(type, params, newObjectFlags(type));
-    refuseWrongTypes(deps.objects.linkProblems(inputFields(type), values));
-    const options: { date?: string; content?: string } = {};
+    const added = typesNamed(deps, params.with);
+    // Fields of the added types are values.<name> flags too.
+    const combined = combineTypes(type, added);
+    const values = fieldValues(combined, params, newObjectFlags(combined));
+    refuseWrongTypes(deps.objects.linkProblems(inputFields(combined), values));
+    const options: CreateOptions = {};
+    if (added.length > 0) options.with = added;
     if (type.periodic && params.date !== undefined) options.date = params.date;
     if (params.content !== undefined) options.content = params.content;
     const file: TFile = await deps.objects.create(type, values, options);
@@ -172,7 +186,7 @@ async function createFromCli(
     }
     return withWarnings(
       file.path,
-      deps.objects.linkProblems(inputFields(type), values, file.path),
+      deps.objects.linkProblems(inputFields(combined), values, file.path),
     );
   } catch (error) {
     const message = (error as Error).message;
@@ -182,6 +196,32 @@ async function createFromCli(
         : message,
     );
   }
+}
+
+/** The types a `with` flag names, as `web` or `web,effort`. */
+function typesNamed(deps: Deps, raw: string | undefined): TypeDef[] {
+  if (raw === undefined) return [];
+  if (raw === "true") {
+    throw new ValueError(
+      "with: give the other types, as with=<type> or with=<type,type>.",
+    );
+  }
+  return raw
+    .split(",")
+    .map(name => name.trim())
+    .filter(name => name !== "")
+    .map(name => {
+      const type = deps.registry.get(name);
+      if (type) return type;
+      throw new ValueError(
+        `with: there is no type named "${name}". The types are: ${
+          deps.registry
+            .all()
+            .map(t => t.name)
+            .join(", ") || "(none)"
+        }.`,
+      );
+    });
 }
 
 /**
@@ -496,6 +536,43 @@ async function refileFromCli(deps: Deps, params: CliData): Promise<string> {
   }
 }
 
+async function removeType(deps: Deps, params: CliData): Promise<string> {
+  const file = noteAt(deps, params);
+  if (typeof file === "string") return file;
+  if (params.type === undefined || params.type === "true") {
+    return fail("type: give the type to take off, as type=<name>.");
+  }
+  const type = deps.registry.get(params.type);
+  if (!type) {
+    return fail(
+      `type: there is no type named "${params.type}". The types are: ${
+        deps.registry
+          .all()
+          .map(t => t.name)
+          .join(", ") || "(none)"
+      }.`,
+    );
+  }
+  try {
+    const fields = choice("fields", params.fields, ["keep", "remove"] as const);
+    const result = await deps.objects.removeType(
+      type,
+      file,
+      fields ? { fields } : {},
+    );
+    if (result.fields.length === 0) return result.path;
+    const names = result.fields.join(", ");
+    return [
+      result.path,
+      fields === "remove"
+        ? `Deleted ${names}: only ${type.name} defined ${result.fields.length === 1 ? "it" : "them"}.`
+        : `Kept ${names}, which only ${type.name} defined. Run again with fields=remove to delete ${result.fields.length === 1 ? "it" : "them"}.`,
+    ].join("\n");
+  } catch (error) {
+    return fail((error as Error).message);
+  }
+}
+
 async function newType(deps: Deps, params: CliData): Promise<string> {
   if (params.name === undefined || params.name === "true") {
     return fail(
@@ -666,6 +743,28 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       },
     },
     params => newType(deps, params),
+  );
+  register(
+    "shelftype:remove-type",
+    "Take a type off a note: its tag, and optionally the fields only it defines. Prints the path",
+    {
+      path: {
+        value: "<path>",
+        description: "The note, as a vault path",
+        required: true,
+      },
+      type: {
+        value: "<name>",
+        description: "The type to take off the note",
+        required: true,
+      },
+      fields: {
+        value: "<keep|remove>",
+        description:
+          "keep (default): leave the values of fields only this type defines. remove: delete them",
+      },
+    },
+    params => removeType(deps, params),
   );
   register(
     "shelftype:check",

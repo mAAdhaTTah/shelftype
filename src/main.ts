@@ -8,7 +8,9 @@ import {
   TFile,
 } from "obsidian";
 import { queryBases } from "./bases";
+import { periodStart, type MomentFactory } from "./core/periodic";
 import { registerCli } from "./cli";
+import { combineTypes, typeRemoval } from "./core/compose";
 import {
   inputFields,
   isCreatable,
@@ -29,6 +31,7 @@ import {
   type RefileOptions,
   type RefileResult,
   type RenameLocation,
+  type CreateOptions,
   type RemoveTypeOptions,
   type RemoveTypeResult,
 } from "./objects";
@@ -41,6 +44,7 @@ import {
 import { EmbedManager } from "./ui/embed";
 import { HOVER_SOURCE, type EditorHost } from "./ui/fieldEditor";
 import { FormModal } from "./ui/formModal";
+import { RemoveTypeModal } from "./ui/removeTypeModal";
 import { FieldsPanel } from "./ui/panel";
 import { ProblemBanner } from "./ui/problemBanner";
 import { showProblems } from "./ui/problemList";
@@ -75,8 +79,34 @@ export interface ApplyTypeApiOptions extends ApplyTypeOptions {
   form?: boolean | string[];
 }
 
+export interface CreateObjectApiOptions {
+  /** Field values, in the shape the frontmatter takes. */
+  values?: Record<string, unknown>;
+  /** Other types the note is created as too, by name. */
+  with?: string[];
+  /** Periodic types: any date in the period, as YYYY-MM-DD. Default: today. */
+  date?: string;
+  /** Markdown added after the body template. */
+  content?: string;
+  /**
+   * Ask for values in a form first: `true` for the type's `form` list, or
+   * the names of the fields to show. Default: no form.
+   */
+  form?: boolean | string[];
+  /** Open the new note. */
+  open?: boolean;
+}
+
+/** Where the new note is, or that its form was cancelled and nothing made. */
+export type CreateObjectResult =
+  { path: string; cancelled?: never } | { cancelled: true; path?: never };
+
 /** What other plugins and scripts call, as `app.plugins.plugins.shelftype.api`. */
 export interface ShelftypeApi {
+  createObject(
+    type: string,
+    options?: CreateObjectApiOptions,
+  ): Promise<CreateObjectResult>;
   applyType(
     file: TFile | string,
     type: string,
@@ -119,6 +149,8 @@ export interface SetFieldsOptions {
  * Where a note's panel fold is remembered: in Obsidian's local storage, by
  * path, as Obsidian remembers the fold of the note's properties.
  */
+const momentFactory = window.moment as unknown as MomentFactory;
+
 const foldKey = (path: string) => `shelftype-panel-fold-${path}`;
 
 export default class ShelftypePlugin extends Plugin {
@@ -132,6 +164,7 @@ export default class ShelftypePlugin extends Plugin {
   /** IDs of the per-type commands currently registered. */
   private typeCommands = new Set<string>();
   readonly api: ShelftypeApi = {
+    createObject: (type, options) => this.createObject(type, options),
     applyType: (file, type, options) => this.applyType(file, type, options),
     // Async, so a bad name rejects rather than throws.
     removeType: async (file, type, options) =>
@@ -291,6 +324,21 @@ export default class ShelftypePlugin extends Plugin {
       },
     });
     this.addCommand({
+      id: "remove-type",
+      name: "Remove a type from this note…",
+      checkCallback: checking => {
+        const file = this.app.workspace.getActiveFile();
+        const types = file ? this.objects.typesOf(file) : [];
+        if (!file || types.length === 0) return false;
+        if (!checking) {
+          new TypeSuggestModal(this, types, type =>
+            this.removeTypeFrom(file, type),
+          ).open();
+        }
+        return true;
+      },
+    });
+    this.addCommand({
       id: "reload-types",
       name: "Reload type definitions",
       callback: async () => {
@@ -386,33 +434,36 @@ export default class ShelftypePlugin extends Plugin {
     type: TypeDef,
     values: Record<string, unknown> = {},
   ): FormModal {
-    const fields: FieldDef[] = [];
     if (type.periodic) {
-      fields.push({
-        name: "date",
-        type: "date",
-        label: "Date",
-        required: true,
-        description: `Any date in the ${type.label.toLowerCase()} note's period.`,
-      });
       values = { date: window.moment().format("YYYY-MM-DD"), ...values };
     }
-    // In the order the type's `form` lists them.
-    const inputs = inputFields(type);
-    for (const name of type.form) {
-      if (type.periodic && name === "date") continue;
-      const field = inputs.find(f => f.name === name);
-      if (field) fields.push(field);
-    }
+    const added = (names: string[]) =>
+      names
+        .map(name => this.registry.get(name))
+        .filter((t): t is TypeDef => t !== undefined);
+    // Any other type can be added, apart from periodic ones; mixins first,
+    // as they exist to be added.
+    const others = this.registry
+      .all()
+      .filter(t => t.name !== type.name && !t.periodic);
+    const options = [
+      ...others.filter(t => !isCreatable(t)),
+      ...others.filter(isCreatable),
+    ].map(t => ({ name: t.name, label: t.label }));
     const modal = new FormModal(this.app, this.host, {
       title: `New ${type.label.toLowerCase()}`,
       submitLabel: "Create",
-      fields,
+      fields: this.createFields(type, []),
       values,
-      onSubmit: async submitted => {
+      types: {
+        options,
+        fieldsFor: chosen => this.createFields(type, added(chosen)),
+      },
+      onSubmit: async (submitted, chosen) => {
         const { date, ...rest } = submitted;
-        const options =
+        const options: CreateOptions =
           type.periodic && typeof date === "string" ? { date } : {};
+        if (chosen.length > 0) options.with = added(chosen);
         let file: TFile;
         try {
           file = await this.objects.create(
@@ -422,7 +473,11 @@ export default class ShelftypePlugin extends Plugin {
           );
         } catch (error) {
           // A periodic note that exists is simply opened, as Calendar does.
-          if (!(error instanceof ObjectExistsError) || !type.periodic) {
+          if (
+            !(error instanceof ObjectExistsError) ||
+            !type.periodic ||
+            chosen.length > 0
+          ) {
             throw error;
           }
           const existing = this.app.vault.getAbstractFileByPath(error.path);
@@ -434,6 +489,133 @@ export default class ShelftypePlugin extends Plugin {
     });
     modal.open();
     return modal;
+  }
+
+  /**
+   * Create a note, as `shelftype:new:<type>` does, optionally asking for
+   * values in the type's form first. Every check that can run before the
+   * form does; cancelling it creates nothing.
+   */
+  async createObject(
+    typeName: string,
+    options: CreateObjectApiOptions = {},
+  ): Promise<CreateObjectResult> {
+    const primary = this.typeNamed(typeName);
+    this.objects.checkCreatable(primary);
+    const names = options.with ?? [];
+    if (!Array.isArray(names)) {
+      throw new ValueError(
+        `with: give the other types as a list of names, such as ["web"].`,
+      );
+    }
+    const added = names.map(name => {
+      try {
+        return this.typeNamed(name);
+      } catch (error) {
+        throw new ValueError(`with: ${(error as Error).message}`);
+      }
+    });
+    const type = combineTypes(primary, added);
+    const given = options.values ?? {};
+    if (type.periodic && "date" in given) {
+      throw new ValueError(
+        `date: a ${type.periodic} note's date is its period. Give it as the date option, not in values.`,
+      );
+    }
+    if (!type.periodic && options.date !== undefined) {
+      throw new ValueError(
+        `date: only periodic types take a date. "${type.name}" is not periodic.`,
+      );
+    }
+    if (type.periodic && options.date !== undefined) {
+      periodStart(momentFactory, options.date, type.periodic);
+    }
+    const values = this.objects.checkGiven(type, given);
+    const create = async (values: Record<string, unknown>, date?: string) => {
+      const createOptions: CreateOptions = {};
+      if (added.length > 0) createOptions.with = added;
+      if (date !== undefined) createOptions.date = date;
+      if (options.content !== undefined) {
+        createOptions.content = options.content;
+      }
+      const file = await this.objects.create(primary, values, createOptions);
+      if (options.open) await this.app.workspace.getLeaf(false).openFile(file);
+      return { path: file.path };
+    };
+    const fields = options.form
+      ? this.createFields(
+          primary,
+          added,
+          options.form === true ? undefined : options.form,
+        )
+      : [];
+    if (fields.length === 0) return create(values, options.date);
+    const prefilled = type.periodic
+      ? {
+          ...values,
+          date: options.date ?? window.moment().format("YYYY-MM-DD"),
+        }
+      : values;
+    return new Promise<CreateObjectResult>(resolve => {
+      new FormModal(this.app, this.host, {
+        title: `New ${type.label.toLowerCase()}`,
+        submitLabel: "Create",
+        fields,
+        values: prefilled,
+        onSubmit: async submitted => {
+          const { date, ...rest } = submitted;
+          const merged = { ...values };
+          for (const [name, value] of Object.entries(
+            type.periodic ? rest : submitted,
+          )) {
+            if (isEmpty(value)) delete merged[name];
+            else merged[name] = value;
+          }
+          resolve(
+            await create(
+              merged,
+              type.periodic && typeof date === "string" ? date : undefined,
+            ),
+          );
+        },
+        onCancel: () => resolve({ cancelled: true }),
+      }).open();
+    });
+  }
+
+  /**
+   * What the creation form asks for: the date of a periodic note, then the
+   * `form` fields of the type and of the types added to it, or the fields
+   * named.
+   */
+  private createFields(
+    type: TypeDef,
+    added: TypeDef[],
+    names?: string[],
+  ): FieldDef[] {
+    const fields: FieldDef[] = [];
+    if (type.periodic) {
+      fields.push({
+        name: "date",
+        type: "date",
+        label: "Date",
+        required: true,
+        description: `Any date in the ${type.label.toLowerCase()} note's period.`,
+      });
+    }
+    const combined = combineTypes(type, added);
+    const skipDate = (name: string) => !(type.periodic && name === "date");
+    if (names) {
+      fields.push(...this.formFields(combined, names.filter(skipDate)));
+      return fields;
+    }
+    // In the order the types' `form` lists them.
+    const inputs = inputFields(combined);
+    for (const name of combined.form.filter(skipDate)) {
+      const field = inputs.find(f => f.name === name);
+      if (field) fields.push(field);
+    }
+    return fields;
   }
 
   /**
@@ -490,6 +672,31 @@ export default class ShelftypePlugin extends Plugin {
     const file = this.noteAt(target);
     await this.objects.setValues(type, file, values, options.location);
     return { path: file.path };
+  }
+
+  /**
+   * Take a type off a note, asking first whether to delete the values only
+   * that type defined, when there are any.
+   */
+  private removeTypeFrom(file: TFile, type: TypeDef): void {
+    const frontmatter =
+      this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    const { fields } = typeRemoval(
+      this.objects.typesOf(file),
+      type,
+      frontmatter,
+    );
+    const remove = (choice: "keep" | "remove") => {
+      this.objects
+        .removeType(type, file, { fields: choice })
+        .catch((error: Error) => {
+          new Notice(
+            `Shelftype could not remove ${type.label}: ${error.message}`,
+          );
+        });
+    };
+    if (fields.length === 0) remove("keep");
+    else new RemoveTypeModal(this.app, type.label, fields, remove).open();
   }
 
   /** A type by name, or an error listing the types. */

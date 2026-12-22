@@ -25,6 +25,7 @@ describe("CLI discovery", () => {
       "shelftype:types",
       "shelftype:describe",
       "shelftype:new-type",
+      "shelftype:remove-type",
       "shelftype:check",
       "shelftype:docs",
       "shelftype:new:person",
