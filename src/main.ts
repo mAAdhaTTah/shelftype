@@ -46,6 +46,12 @@ import { EmbedManager } from "./ui/embed";
 import { HOVER_SOURCE, type EditorHost } from "./ui/fieldEditor";
 import { FormModal } from "./ui/formModal";
 import { RemoveTypeModal } from "./ui/removeTypeModal";
+import { renameField } from "./renameField";
+import {
+  FieldSuggestModal,
+  FillDefaultsModal,
+  RenameFieldModal,
+} from "./ui/typeChangeModals";
 import { FieldsPanel } from "./ui/panel";
 import { ProblemBanner } from "./ui/problemBanner";
 import { showProblems } from "./ui/problemList";
@@ -338,6 +344,59 @@ export default class ShelftypePlugin extends Plugin {
           ).open();
         }
         return true;
+      },
+    });
+    this.addCommand({
+      id: "rename-field",
+      name: "Rename a field of a type…",
+      callback: () =>
+        new TypeSuggestModal(this, this.registry.all(), type =>
+          new FieldSuggestModal(
+            this.app,
+            type.fields.filter(f => f.type !== "tags"),
+            field =>
+              new RenameFieldModal(this.app, type.label, field, (to, dryRun) =>
+                renameField(
+                  {
+                    app: this.app,
+                    objects: this.objects,
+                    registry: this.registry,
+                  },
+                  type,
+                  field.name,
+                  to,
+                  { dryRun },
+                ),
+              ).open(),
+          ).open(),
+        ).open(),
+    });
+    this.addCommand({
+      id: "fill-defaults",
+      name: "Fill in defaults on notes of a type…",
+      callback: () => {
+        const types = this.registry
+          .all()
+          .filter(t => inputFields(t).some(f => f.default !== undefined));
+        new TypeSuggestModal(this, types, type => {
+          this.objects
+            .fillDefaults(type, { dryRun: true })
+            .then(changes => {
+              if (changes.length === 0) {
+                new Notice(
+                  `Nothing to fill in: every note of the ${type.label.toLowerCase()} type has a value for each field with a default.`,
+                );
+                return;
+              }
+              new FillDefaultsModal(this.app, type.label, changes, async () => {
+                const done = await this.objects.fillDefaults(type);
+                new Notice(
+                  `Filled in defaults on ${done.length} ${done.length === 1 ? "note" : "notes"}.`,
+                );
+              }).open();
+            })
+            .catch((error: Error) => new Notice(error.message, 10000));
+        }).open();
       },
     });
     this.addCommand({
