@@ -132,6 +132,39 @@ export function normalizeValue(field: FieldDef, value: unknown): unknown {
   }
 }
 
+/**
+ * Tidy a value as `normalizeValue` does, but keep any part that does not
+ * fit as it is, instead of failing: an item of a list, a key of an object,
+ * or the whole value. The fields panel saves this way, so an edit to one
+ * part of a value never loses or blocks the parts that were already there.
+ */
+export function normalizeKeeping(field: FieldDef, value: unknown): unknown {
+  try {
+    return normalizeValue(field, value);
+  } catch (error) {
+    if (!(error instanceof ValueError)) throw error;
+  }
+  if (field.type === "list" && Array.isArray(value) && field.of) {
+    const item = { ...field.of, name: field.name };
+    return value.map(v => normalizeKeeping(item, v)).filter(v => !isEmpty(v));
+  }
+  if (
+    field.type === "object" &&
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  ) {
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+      const sub = field.fields?.find(f => f.name === key);
+      const kept = sub ? normalizeKeeping(sub, v) : v;
+      if (kept !== undefined) out[key] = kept;
+    }
+    return out;
+  }
+  return value;
+}
+
 /** Turn a CLI string into a field value. */
 export function parseValue(field: FieldDef, raw: string): unknown {
   const text = raw.trim();

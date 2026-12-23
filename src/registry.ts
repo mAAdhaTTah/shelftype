@@ -29,6 +29,8 @@ const DEFINITION = "type.md";
  */
 export class TypeRegistry extends Events {
   private types = new Map<string, TypeDef>();
+  /** The path of each loaded type's `type.md`, by type name. */
+  private definitions = new Map<string, string>();
   /** Problems found in definition files, by file path. */
   readonly problems = new Map<string, Problem[]>();
 
@@ -51,6 +53,11 @@ export class TypeRegistry extends Events {
     return this.types.get(name);
   }
 
+  /** The `type.md` a loaded type was read from. */
+  definitionPath(name: string): string | undefined {
+    return this.definitions.get(name);
+  }
+
   owns(file: TAbstractFile): boolean {
     return this.ownsPath(file.path);
   }
@@ -63,6 +70,7 @@ export class TypeRegistry extends Events {
   async load(): Promise<void> {
     const root = this.app.vault.getAbstractFileByPath(this.folder);
     const types = new Map<string, TypeDef>();
+    const definitions = new Map<string, string>();
     /** The types each loaded definition's links point at. */
     const references = new Map<string, TypeReference[]>();
     this.problems.clear();
@@ -133,6 +141,7 @@ export class TypeRegistry extends Events {
         });
       } else if (type) {
         types.set(type.name, type);
+        definitions.set(type.name, definition.path);
         references.set(definition.path, found);
       }
       if (problems.length > 0) this.problems.set(definition.path, problems);
@@ -156,6 +165,7 @@ export class TypeRegistry extends Events {
       list.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
     }
     this.types = types;
+    this.definitions = definitions;
     this.trigger("change");
   }
 
