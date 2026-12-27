@@ -160,7 +160,9 @@ describe("descriptions", () => {
     expect(newObjectDescription(interaction)).toBe(
       "Create a new interaction note at objects/interactions/{{date}} {{title}}.md, with no form. Prints the new path",
     );
-    expect(newObjectDescription(daily)).toMatch(/named by its date/);
+    expect(newObjectDescription(daily)).toBe(
+      "Create a new daily note named by its date, with no form. Prints the new path, or the path of the note already there for that date, which is left as it was",
+    );
   });
 
   it("builds a runnable example from the form fields", () => {

@@ -175,7 +175,7 @@ monthly periodic type. `obsidian help shelftype:new:<type>` shows your own.
 ### shelftype:new:journal
 
 ```text
-  shelftype:new:journal [Shelftype]: Create a new journal note named by its date, with no form. Prints the new path
+  shelftype:new:journal [Shelftype]: Create a new journal note named by its date, with no form. Prints the new path, or the path of the note already there for that date, which is left as it was
     date=<YYYY-MM-DD>   - Any date in the journal note's period (default: today)
     content=<markdown>  - Text to add after the type's body template
     open                - Open the new note in Obsidian

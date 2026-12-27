@@ -9,8 +9,10 @@ import {
   frontmatter,
   body,
   read,
+  settled,
+  startApi,
 } from "./support/obsidian";
-import { reserve, daily, seedDaily, DAILY } from "./support/fixtures";
+import { reserve, daily, seedDaily, DAILY, PEOPLE } from "./support/fixtures";
 
 describe("Periodic note integration", () => {
   it("applies a daily type before Templater and updates neighbouring periods", async () => {
@@ -157,5 +159,79 @@ describe("Periodic note integration", () => {
         .toMatchObject({ tags: ["daily"], date: today });
       expect.soft(body(todayPath)).toContain(`# Daily Planning: ${today}`);
     }
+  });
+});
+
+describe("Creating a periodic note that exists", () => {
+  it("the New command opens the daily note that exists", async () => {
+    seedDaily(3);
+    const before = read(daily(3));
+    const active = evaluate(async ({ app, closeModals, openForm, type }) => {
+      const form = await openForm("shelftype:new-daily");
+      type(form.input("date"), "2026-12-03");
+      await form.save();
+      await closeModals();
+      return app.workspace.getActiveFile()?.path;
+    });
+    expect.soft(active).toBe(daily(3));
+    expect(read(daily(3))).toBe(before);
+  });
+
+  it("createObject resolves with the daily note that exists and leaves it as it was", async () => {
+    seedDaily(3);
+    const before = read(daily(3));
+    startApi("createObject", "daily", {
+      date: "2026-12-03",
+      content: "Written by a script.",
+    });
+    expect(await settled()).toEqual({ path: daily(3), existed: true });
+    expect(read(daily(3))).toBe(before);
+  });
+
+  it("createObject opens the daily note that exists when asked", async () => {
+    seedDaily(3);
+    startApi("createObject", "daily", { date: "2026-12-03", open: true });
+    expect(await settled()).toEqual({ path: daily(3), existed: true });
+    expect(
+      evaluate(({ app }) => app.workspace.getActiveFile()?.path ?? null),
+    ).toBe(daily(3));
+  });
+
+  it("createObject rejects the daily note that exists when other types are added", async () => {
+    seedDaily(3);
+    const before = read(daily(3));
+    startApi("createObject", "daily", {
+      date: "2026-12-03",
+      with: ["web"],
+      values: { slug: "day" },
+    });
+    expect((await settled()).error).toContain(
+      `A note already exists at ${daily(3)}`,
+    );
+    expect(read(daily(3))).toBe(before);
+  });
+
+  it("the CLI prints the daily note that exists and leaves it as it was", () => {
+    seedDaily(3);
+    const before = read(daily(3));
+    expect(
+      ob("shelftype:new:daily", "date=2026-12-03", "content=From the CLI"),
+    ).toBe(
+      `${daily(3)}\nThis daily note already existed, so it was left as it was: no values or content were added.`,
+    );
+    expect(read(daily(3))).toBe(before);
+  });
+
+  it("the CLI still rejects a person whose name is taken", () => {
+    const ada = `${PEOPLE}/Ada Lovelace.md`;
+    const before = read(ada);
+    expect(
+      ob(
+        "shelftype:new:person",
+        "values.first_name=Ada",
+        "values.last_name=Lovelace",
+      ),
+    ).toContain(`Error: A note already exists at ${ada}`);
+    expect(read(ada)).toBe(before);
   });
 });

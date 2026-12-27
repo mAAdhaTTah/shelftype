@@ -3,6 +3,7 @@ import moment from "moment";
 import {
   findNeighbours,
   periodStart,
+  reusesExisting,
   type MomentFactory,
 } from "../src/core/periodic";
 
@@ -61,5 +62,21 @@ describe("periodStart", () => {
         `date: expected a date as YYYY-MM-DD, got "${raw}"`,
       );
     }
+  });
+});
+
+describe("reusesExisting", () => {
+  it("gives back a periodic note made as its type alone", () => {
+    expect(reusesExisting({ periodic: "daily" }, [])).toBe(true);
+  });
+
+  it("keeps a collision an error when other types are added", () => {
+    expect(reusesExisting({ periodic: "daily" }, [{ name: "web" }])).toBe(
+      false,
+    );
+  });
+
+  it("keeps a collision an error for a type that is not periodic", () => {
+    expect(reusesExisting({ periodic: undefined }, [])).toBe(false);
   });
 });
