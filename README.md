@@ -70,6 +70,16 @@ From that folder you get:
   edit, with the "Remove from inbox" button under it.
 - The type applied to any empty note that appears in `objects/interactions`.
 
+The **New interaction** form, with some fields filled in:
+
+![The New interaction form, with fields for title, date, participants, venue and summary, and an Also row to add the Web or Person type](docs/images/form.png)
+
+The note it creates. The fields panel sits above the note's text, with the
+"Remove from inbox" button under it. The type's footer runs a Dataview query
+for each participant's other interactions:
+
+![An interaction note open in the editor: the fields panel above the text, the Remove from inbox button, and a Recent Interactions footer with a table per participant](docs/images/fields-panel.png)
+
 The test vault's definitions in [vault/\_meta/types](vault/_meta/types) are
 working examples.
 
@@ -122,6 +132,8 @@ should. Each problem gives the file and line, what is wrong, and the fix. In
 Obsidian, the same problems are listed at the top of the `type.md` they are
 in, a notice names a new one once typing pauses, and **Show problems in type
 definitions** goes to any of them.
+
+![A type.md with a misspelled field type, a select field with no options, and a link to an undefined type, each listed at the top of the file with its line and a fix](docs/images/problems.png)
 
 ## Working with other plugins
 
@@ -184,6 +196,11 @@ command's description or flags, rebuild into the test vault and run
 `npm run docs:cli` with it open. It adds two example types, `book` and
 `journal`, to the vault while it runs and removes them after. The live suite
 fails while the file is out of date.
+
+The screenshots in this README come from the test vault. To retake them,
+rebuild into the test vault and run `npm run docs:screenshots` with it open.
+It adds two interactions and a `book` type with mistakes in it while it runs,
+removes them after, and writes `docs/images/`.
 
 `npm run test:acceptance` remains an alias. The scenarios share a running
 Obsidian instance and run serially. Each sets up its own notes and restores
