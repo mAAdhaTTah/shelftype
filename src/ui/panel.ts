@@ -24,7 +24,7 @@ import {
 import { normalizeKeeping } from "../core/fields";
 import { isEmpty } from "../core/values";
 import type { ObjectService } from "../objects";
-import type { EditorHost } from "./fieldEditor";
+import type { EditorHost } from "./editors";
 import type { FieldProblem } from "../core/conformance";
 import type { RelationProblem } from "../core/links";
 import {

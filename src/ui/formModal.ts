@@ -2,7 +2,7 @@ import { App, Modal, Setting } from "obsidian";
 import type { FieldDef } from "../core/schema";
 import { normalizeValue } from "../core/fields";
 import { isEmpty } from "../core/values";
-import type { EditorHost } from "./fieldEditor";
+import type { EditorHost } from "./editors";
 import { buildFieldRows, showRowProblems, type FieldRow } from "./fieldRows";
 
 /** Other types a note can be created as too, chosen above the fields. */
