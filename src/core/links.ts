@@ -12,6 +12,7 @@
  */
 import type { FieldDef, Problem, Relation } from "./schema";
 import { valueToText } from "./template";
+import { partsOf } from "./fields";
 import { isEmpty, linkTarget } from "./values";
 
 /** What a link check needs to know about the vault. */
@@ -50,8 +51,8 @@ const targetsOf = (value: unknown): string[] =>
 
 /**
  * The problems with the links in one field's value. A list is checked item
- * by item, an object key by key. Fields Shelftype computes are left to
- * `relationProblems`.
+ * by item, an object key by key, through their parts (see `fields.ts`).
+ * Fields Shelftype computes are left to `relationProblems`.
  */
 export function linkProblems(
   field: FieldDef,
@@ -61,33 +62,15 @@ export function linkProblems(
   top: string = field.name,
 ): LinkProblem[] {
   if (isEmpty(value) || field.relation) return [];
-  switch (field.type) {
-    case "link":
-      return targetsOf(value).flatMap(target =>
-        targetProblems(field, target, lookup, top),
-      );
-    case "list": {
-      const item = field.of;
-      if (!item || !Array.isArray(value)) return [];
-      return value.flatMap(v =>
-        linkProblems({ ...item, name: field.name }, v, lookup, top),
-      );
-    }
-    case "object": {
-      if (typeof value !== "object" || Array.isArray(value)) return [];
-      const record = value as Record<string, unknown>;
-      return (field.fields ?? []).flatMap(sub =>
-        linkProblems(
-          { ...sub, name: `${field.name}.${sub.name}` },
-          record[sub.name],
-          lookup,
-          top,
-        ),
-      );
-    }
-    default:
-      return [];
+  if (field.type === "link") {
+    return targetsOf(value).flatMap(target =>
+      targetProblems(field, target, lookup, top),
+    );
   }
+  // Links inside a list or an object, part by part.
+  return (partsOf(field, value)?.parts ?? []).flatMap(p =>
+    p.field ? linkProblems(p.field, p.value, lookup, top) : [],
+  );
 }
 
 function targetProblems(

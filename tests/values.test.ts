@@ -4,11 +4,10 @@ import { parseTypeDefinition, type FieldDef } from "../src/core/schema";
 import {
   buildFrontmatter,
   inTypeOrder,
-  parseValue,
-  valueHint,
   ValueError,
   withTags,
 } from "../src/core/values";
+import { parseValue, valueHint } from "../src/core/fields";
 
 const field = (extra: Partial<FieldDef>): FieldDef => ({
   name: "f",

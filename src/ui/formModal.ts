@@ -1,6 +1,7 @@
 import { App, Modal, Setting } from "obsidian";
 import type { FieldDef } from "../core/schema";
-import { isEmpty, normalizeValue } from "../core/values";
+import { normalizeValue } from "../core/fields";
+import { isEmpty } from "../core/values";
 import type { EditorHost } from "./fieldEditor";
 import { buildFieldRows, showRowProblems, type FieldRow } from "./fieldRows";
 

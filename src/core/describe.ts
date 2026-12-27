@@ -8,7 +8,7 @@ import {
   type FieldDef,
   type TypeDef,
 } from "./schema";
-import { valueHint } from "./values";
+import { exampleValue, valueHint } from "./fields";
 
 export interface FlagSpec {
   value?: string;
@@ -151,38 +151,6 @@ export function newObjectDescription(type: TypeDef): string {
     : `at ${type.folder ? `${type.folder}/` : ""}${type.filename}.md`;
   return `Create a new ${type.label.toLowerCase()} note ${where}, with no form. Prints the new path`;
 }
-
-const exampleValue = (field: FieldDef): string => {
-  switch (field.type) {
-    case "number":
-      return "1";
-    case "boolean":
-      return "true";
-    case "date":
-      return "2026-01-31";
-    case "datetime":
-      return '"2026-01-31 09:00"';
-    case "select":
-      return field.options?.[0]?.value ?? "value";
-    case "link":
-      return '"Note name"';
-    case "list":
-      return field.of?.type === "object"
-        ? `'[${exampleValue(field.of)}]'`
-        : field.of?.type === "link"
-          ? '"First note,Second note"'
-          : '"one,two"';
-    case "object":
-      return `{${(field.fields ?? [])
-        .map(
-          f =>
-            `"${f.name}":${JSON.stringify(exampleValue(f).replace(/^["']|["']$/g, ""))}`,
-        )
-        .join(",")}}`;
-    default:
-      return '"text"';
-  }
-};
 
 export function exampleCommand(type: TypeDef): string {
   const fields = inputFields(type).filter(

@@ -71,7 +71,8 @@ import {
   type NewTypeOptions,
 } from "./core/problems";
 import { renameField } from "./renameField";
-import { parseValue, ValueError } from "./core/values";
+import { parseValue } from "./core/fields";
+import { ValueError } from "./core/values";
 import type {
   ApplyTypeOptions,
   CreateOptions,
