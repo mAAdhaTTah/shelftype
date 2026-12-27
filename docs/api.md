@@ -13,7 +13,7 @@ promise rejects and nothing changes.
 `createObject` creates a note, as `obsidian shelftype:new:<type>` does:
 
 ```js
-const { path, cancelled } =
+const { path, existed, cancelled } =
   await app.plugins.plugins.shelftype.api.createObject("person", {
     values: { first_name: "Ada", last_name: "Lovelace", slug: "ada" },
     with: ["web"],
@@ -33,9 +33,9 @@ The options, with their defaults first:
 | `form`    | `false`, `true`, a list of field names | Ask for values first: `true` shows the `form` fields of the type and of the types in `with`, prefilled from `values`. A periodic type also asks for its date. |
 | `open`    | `false`, `true`                        | Open the new note.                                                                                                                                            |
 
-It resolves with `{ path }`. With a form, a failure shows in the form
-instead, so it can be fixed and submitted again; cancelling resolves with
-`{ cancelled: true }`, and no path, and creates nothing.
+It resolves with `{ path, existed: false }`. With a form, a failure shows in
+the form instead, so it can be fixed and submitted again; cancelling resolves
+with `{ cancelled: true }`, and no path, and creates nothing.
 
 A periodic note that already exists for the date is given back, as the "New"
 command opens it: the call resolves with `{ path, existed: true }`, leaves the
@@ -52,14 +52,15 @@ run by another plugin, such as the Google Calendar plugin's event-note
 template, hands a note to Shelftype:
 
 ```js
-const { path, cancelled } = await app.plugins.plugins.shelftype.api.applyType(
-  tp.config.target_file, // a TFile or a vault path
-  "interaction",
-  {
-    values: { "event-id": "abc123", date: "2026-12-21", title: "Planning" },
-    form: true,
-  },
-);
+const { path, existed, cancelled } =
+  await app.plugins.plugins.shelftype.api.applyType(
+    tp.config.target_file, // a TFile or a vault path
+    "interaction",
+    {
+      values: { "event-id": "abc123", date: "2026-12-21", title: "Planning" },
+      form: true,
+    },
+  );
 ```
 
 The options, with their defaults first:

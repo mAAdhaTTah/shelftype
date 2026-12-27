@@ -104,11 +104,11 @@ export interface CreateObjectApiOptions {
 }
 
 /**
- * Where the new note is, or the periodic note that was already there
- * (`existed`), or that its form was cancelled and nothing made.
+ * Where the note is, and whether it was a periodic note already there rather
+ * than a new one; or that its form was cancelled and nothing made.
  */
 export type CreateObjectResult =
-  | { path: string; existed?: true; cancelled?: never }
+  | { path: string; existed: boolean; cancelled?: never }
   | { cancelled: true; path?: never; existed?: never };
 
 /** What other plugins and scripts call, as `app.plugins.plugins.shelftype.api`. */
@@ -599,10 +599,7 @@ export default class ShelftypePlugin extends Plugin {
         createOptions,
       );
       if (options.open) await this.app.workspace.getLeaf(false).openFile(file);
-      const result: CreateObjectResult = existed
-        ? { path: file.path, existed: true }
-        : { path: file.path };
-      return result;
+      return { path: file.path, existed };
     };
     const fields = options.form
       ? this.createFields(
