@@ -10,8 +10,8 @@ import { textareaField, textField } from "./text";
 import type { EditorFactory, EditorHost, FieldEditor, OnChange } from "./types";
 
 /**
- * The editor of every kind of field. A new `FieldType` needs an entry here
- * to build, as it does in `core/kinds`.
+ * The editor of every field type. A new `FieldType` needs an entry here to
+ * build, as it does in `core/fieldTypes`.
  */
 export const EDITORS: Record<FieldType, EditorFactory> = {
   text: textField,
@@ -28,7 +28,7 @@ export const EDITORS: Record<FieldType, EditorFactory> = {
   tags: textField,
 };
 
-/** The editor for a field, in a span that names its kind for styling. */
+/** The editor for a field, in a span that names its type for styling. */
 export function createFieldEditor(
   host: EditorHost,
   field: FieldDef,
