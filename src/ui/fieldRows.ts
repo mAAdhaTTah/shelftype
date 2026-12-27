@@ -8,7 +8,7 @@ import {
   createFieldEditor,
   type EditorHost,
   type FieldEditor,
-} from "./fieldEditor";
+} from "./editors";
 
 export interface FieldRow {
   field: FieldDef;

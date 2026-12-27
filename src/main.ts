@@ -43,7 +43,7 @@ import {
   type ShelftypeSettings,
 } from "./settings";
 import { EmbedManager } from "./ui/embed";
-import { HOVER_SOURCE, type EditorHost } from "./ui/fieldEditor";
+import { HOVER_SOURCE, type EditorHost } from "./ui/editors";
 import { FormModal } from "./ui/formModal";
 import { RemoveTypeModal } from "./ui/removeTypeModal";
 import { renameField } from "./renameField";
