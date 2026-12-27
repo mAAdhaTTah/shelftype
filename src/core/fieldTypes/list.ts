@@ -1,7 +1,7 @@
 import { isEmpty, ValueError } from "../values";
-import { shown, type ContainerKind } from "./types";
+import { shown, type ContainerBehavior } from "./types";
 
-export const list: ContainerKind = {
+export const list: ContainerBehavior = {
   expected: "a list",
   noun: "a list",
   split(field, value, at) {

@@ -1,6 +1,6 @@
-import type { LeafKind } from "./types";
+import type { LeafBehavior } from "./types";
 
-export const number: LeafKind = {
+export const number: LeafBehavior = {
   expected: "a number",
   normalize(_field, value, fail) {
     if (typeof value === "string" && value.trim() === "") return undefined;

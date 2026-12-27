@@ -8,7 +8,7 @@
  * cannot show, and shows what is wrong with it under the field.
  */
 import { fields, normalizeValue, valueHint } from "./fields";
-import { isContainer, kindOf, shown } from "./kinds";
+import { isContainer, behaviorOf, shown } from "./fieldTypes";
 import { nearest, type FieldDef, type Problem } from "./schema";
 import { isEmpty, ValueError } from "./values";
 
@@ -70,10 +70,10 @@ function check(
     problem: string;
     fix: string;
   }): ValueProblem => ({ ...found, field: top, at });
-  const kind = kindOf(field);
-  if (isContainer(kind)) {
-    const split = kind.split(field, value, at);
-    if (!split) return [problem(kind.wrongShape(field, value, fields))];
+  const behavior = behaviorOf(field);
+  if (isContainer(behavior)) {
+    const split = behavior.split(field, value, at);
+    if (!split) return [problem(behavior.wrongShape(field, value, fields))];
     const { parts, keys } = split;
     // The parts the field defines first, then the keys it does not.
     return [
@@ -93,8 +93,8 @@ function check(
         }),
     ];
   }
-  if (kind.problem) {
-    const found = kind.problem(field, value);
+  if (behavior.problem) {
+    const found = behavior.problem(field, value);
     return found ? [problem(found)] : [];
   }
   try {
@@ -105,7 +105,7 @@ function check(
     return [
       problem({
         kind: "shape",
-        problem: `${shown(value)} is not ${kind.expected}.`,
+        problem: `${shown(value)} is not ${behavior.expected}.`,
         fix: `Set it again in the fields panel, or write it as ${valueHint(field)}.`,
       }),
     ];

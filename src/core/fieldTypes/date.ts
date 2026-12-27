@@ -1,9 +1,9 @@
-import type { LeafKind } from "./types";
+import type { LeafBehavior } from "./types";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/;
 
-export const date: LeafKind = {
+export const date: LeafBehavior = {
   expected: "a date",
   normalize(_field, value, fail) {
     if (value === "") return undefined;
@@ -15,7 +15,7 @@ export const date: LeafKind = {
   example: () => "2026-01-31",
 };
 
-export const datetime: LeafKind = {
+export const datetime: LeafBehavior = {
   expected: "a date and time",
   normalize(_field, value, fail) {
     if (value === "") return undefined;

@@ -3,11 +3,11 @@
  * frontmatter, keeping what does not fit, and describing how to write a
  * value. Pure.
  *
- * What each kind of field does is in `kinds/`. This module only goes
+ * What each field type does is in `fieldTypes/`. This module only goes
  * through values: into a list's items and an object's keys, the same way
  * for every operation, by asking the container for its parts.
  *
- * The CLI passes every flag as a string, so each kind has a string
+ * The CLI passes every flag as a string, so each field type has a string
  * convention, documented by `valueHint` and shown by `shelftype:describe`:
  *
  * - text, textarea: the string as given
@@ -19,12 +19,17 @@
  * - list: a JSON array, or comma-separated items when the items are simple
  * - object: a JSON object
  */
-import { isContainer, kindOf, type ContainerKind, type Part } from "./kinds";
-import type { Fields } from "./kinds/types";
+import {
+  isContainer,
+  behaviorOf,
+  type ContainerBehavior,
+  type Part,
+} from "./fieldTypes";
+import type { Fields } from "./fieldTypes/types";
 import type { FieldDef } from "./schema";
 import { ValueError } from "./values";
 
-/** How kinds reach the fields they hold. */
+/** How field types reach the fields they hold. */
 export const fields: Fields = {
   hint: field => valueHint(field),
   example: field => exampleValue(field),
@@ -32,12 +37,12 @@ export const fields: Fields = {
 
 /** A short, concrete description of how to write this field's value. */
 export function valueHint(field: FieldDef): string {
-  return kindOf(field).hint(field, fields);
+  return behaviorOf(field).hint(field, fields);
 }
 
 /** A value for an example command, quoted for a shell. */
 export function exampleValue(field: FieldDef): string {
-  return kindOf(field).example(field, fields);
+  return behaviorOf(field).example(field, fields);
 }
 
 /**
@@ -50,13 +55,13 @@ export function partsOf(
   value: unknown,
   at: string = field.name,
 ):
-  | { kind: ContainerKind; parts: Part[]; keys: string[] }
-  | { kind: ContainerKind; parts?: undefined }
+  | { behavior: ContainerBehavior; parts: Part[]; keys: string[] }
+  | { behavior: ContainerBehavior; parts?: undefined }
   | undefined {
-  const kind = kindOf(field);
-  if (!isContainer(kind)) return undefined;
-  const split = kind.split(field, value, at);
-  return split ? { kind, ...split } : { kind };
+  const behavior = behaviorOf(field);
+  if (!isContainer(behavior)) return undefined;
+  const split = behavior.split(field, value, at);
+  return split ? { behavior, ...split } : { behavior };
 }
 
 /** Check and tidy a value that already has its JSON shape. */
@@ -67,11 +72,11 @@ export function normalizeValue(field: FieldDef, value: unknown): unknown {
     );
   };
   if (value === undefined || value === null) return undefined;
-  const kind = kindOf(field);
-  if (!isContainer(kind)) return kind.normalize(field, value, fail);
-  const split = kind.split(field, value, field.name);
-  if (!split) return fail(`${kind.noun}, written as ${valueHint(field)}`);
-  return kind.join(
+  const behavior = behaviorOf(field);
+  if (!isContainer(behavior)) return behavior.normalize(field, value, fail);
+  const split = behavior.split(field, value, field.name);
+  if (!split) return fail(`${behavior.noun}, written as ${valueHint(field)}`);
+  return behavior.join(
     split.parts.map(p => {
       if (!p.field) {
         throw new ValueError(
@@ -97,7 +102,7 @@ export function normalizeKeeping(field: FieldDef, value: unknown): unknown {
   }
   const container = partsOf(field, value);
   if (!container?.parts) return value;
-  return container.kind.join(
+  return container.behavior.join(
     container.parts.map(p => [
       p.key,
       p.field ? normalizeKeeping(p.field, p.value) : p.value,
@@ -107,7 +112,9 @@ export function normalizeKeeping(field: FieldDef, value: unknown): unknown {
 
 /** Turn a CLI string into a field value. */
 export function parseValue(field: FieldDef, raw: string): unknown {
-  const kind = kindOf(field);
-  const value = kind.fromCli ? kind.fromCli(field, raw, fields) : raw.trim();
+  const behavior = behaviorOf(field);
+  const value = behavior.fromCli
+    ? behavior.fromCli(field, raw, fields)
+    : raw.trim();
   return normalizeValue(field, value);
 }

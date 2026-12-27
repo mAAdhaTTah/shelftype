@@ -1,8 +1,8 @@
 import { nearest } from "../schema";
 import { valueToText } from "../template";
-import { shown, type LeafKind } from "./types";
+import { shown, type LeafBehavior } from "./types";
 
-export const select: LeafKind = {
+export const select: LeafBehavior = {
   expected: "one of the options",
   normalize(field, value, fail) {
     if (value === "") return undefined;

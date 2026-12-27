@@ -1,31 +1,31 @@
 /**
- * What each kind of field (`text`, `date`, `list`, …) knows about its
- * values. Every kind is one entry in `KINDS` (see `index.ts`), typed by
- * `FieldType`, so a new kind does not build until it says how to read,
- * write, describe and check its values. Pure.
+ * What each field type (`text`, `date`, `list`, …) knows about its values.
+ * Every field type has one entry in `FIELD_TYPE_BEHAVIORS` (see
+ * `index.ts`), typed by `FieldType`, so a new type does not build until it
+ * says how to read, write, describe and check its values. Pure.
  *
- * A kind is a leaf, which holds one value, or a container, which holds other
- * fields' values: a list's items or an object's keys. Code that goes through
- * values (normalizing, checking, link checks) asks a container for its parts
- * instead of knowing its shape. See `../fields.ts`.
+ * A field type is a leaf, which holds one value, or a container, which
+ * holds other fields' values: a list's items or an object's keys. Code that
+ * goes through values (normalizing, checking, link checks) asks a container
+ * for its parts instead of knowing its shape. See `../fields.ts`.
  */
 import type { FieldDef } from "../schema";
 
-/** What a kind can ask of the fields it holds. */
+/** What a field type can ask of the fields it holds. */
 export interface Fields {
   hint(field: FieldDef): string;
   example(field: FieldDef): string;
 }
 
-/** A problem a kind finds in a value, before it is placed in a note. */
-export interface KindProblem {
+/** A problem a field type finds in a value, before it is put in a note. */
+export interface FieldTypeProblem {
   kind: "option" | "shape";
   problem: string;
   fix: string;
 }
 
-interface Kind {
-  /** What a value of the kind is, as a problem names it: "a date". */
+interface Behavior {
+  /** What a value of the type is, as a problem names it: "a date". */
   expected: string;
   /** A short, concrete description of how to write a value on the CLI. */
   hint(field: FieldDef, fields: Fields): string;
@@ -39,7 +39,7 @@ interface Kind {
   fromCli?(field: FieldDef, raw: string, fields: Fields): unknown;
 }
 
-export interface LeafKind extends Kind {
+export interface LeafBehavior extends Behavior {
   /**
    * Check and tidy a value that has its JSON shape, never null or
    * undefined. `fail` throws a `ValueError` naming the field.
@@ -50,10 +50,10 @@ export interface LeafKind extends Kind {
     fail: (expected: string) => never,
   ): unknown;
   /**
-   * The problem with a saved value, when the kind says more than "this is
+   * The problem with a saved value, when the type says more than "this is
    * not <expected>", as select does. When given, it replaces that check.
    */
-  problem?(field: FieldDef, value: unknown): KindProblem | undefined;
+  problem?(field: FieldDef, value: unknown): FieldTypeProblem | undefined;
 }
 
 /** One part of a container's value: a list item or an object key. */
@@ -66,7 +66,7 @@ export interface Part {
   at: string;
 }
 
-export interface ContainerKind extends Kind {
+export interface ContainerBehavior extends Behavior {
   /** What a value must be, as a CLI error says it: "a list". */
   noun: string;
   /**
@@ -81,13 +81,14 @@ export interface ContainerKind extends Kind {
   /** Put parts back together, each with its key and new value. */
   join(parts: [key: string | number, value: unknown][]): unknown;
   /** The problem with a value that does not have the container's shape. */
-  wrongShape(field: FieldDef, value: unknown, fields: Fields): KindProblem;
+  wrongShape(field: FieldDef, value: unknown, fields: Fields): FieldTypeProblem;
 }
 
-export type FieldKind = LeafKind | ContainerKind;
+export type FieldTypeBehavior = LeafBehavior | ContainerBehavior;
 
-export const isContainer = (kind: FieldKind): kind is ContainerKind =>
-  "split" in kind;
+export const isContainer = (
+  behavior: FieldTypeBehavior,
+): behavior is ContainerBehavior => "split" in behavior;
 
 /** A value as a problem quotes it. */
 export const shown = (value: unknown): string =>

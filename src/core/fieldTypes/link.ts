@@ -1,7 +1,7 @@
 import { toLink } from "../values";
-import type { LeafKind } from "./types";
+import type { LeafBehavior } from "./types";
 
-export const link: LeafKind = {
+export const link: LeafBehavior = {
   expected: "a link to a note",
   normalize(_field, value, fail) {
     if (value === "") return undefined;

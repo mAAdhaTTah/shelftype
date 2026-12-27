@@ -1,7 +1,7 @@
 import { ValueError } from "../values";
-import { shown, type ContainerKind } from "./types";
+import { shown, type ContainerBehavior } from "./types";
 
-export const object: ContainerKind = {
+export const object: ContainerBehavior = {
   expected: "a set of keys",
   noun: "an object",
   split(field, value, at) {

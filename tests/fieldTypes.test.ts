@@ -5,7 +5,7 @@ import {
   parseValue,
   partsOf,
 } from "../src/core/fields";
-import { KINDS } from "../src/core/kinds";
+import { FIELD_TYPE_BEHAVIORS } from "../src/core/fieldTypes";
 import { FIELD_TYPES, type FieldDef } from "../src/core/schema";
 import { ValueError } from "../src/core/values";
 
@@ -31,12 +31,14 @@ const phone = field({
 });
 const phones = field({ name: "phones", type: "list", of: phone });
 
-describe("KINDS", () => {
-  it("has a kind for every field type", () => {
-    expect(Object.keys(KINDS).sort()).toEqual([...FIELD_TYPES].sort());
+describe("FIELD_TYPE_BEHAVIORS", () => {
+  it("has a behavior for every field type", () => {
+    expect(Object.keys(FIELD_TYPE_BEHAVIORS).sort()).toEqual(
+      [...FIELD_TYPES].sort(),
+    );
   });
 
-  it("parses the example each kind shows, once the shell's quotes are off", () => {
+  it("parses the example each field type shows, once the shell's quotes are off", () => {
     const samples = [
       field({ type: "text" }),
       field({ type: "textarea" }),
@@ -83,7 +85,9 @@ describe("partsOf", () => {
   });
 
   it("has no parts for a value of the wrong shape, and is undefined for a leaf", () => {
-    expect(partsOf(phones, "555-0100")).toEqual({ kind: KINDS.list });
+    expect(partsOf(phones, "555-0100")).toEqual({
+      behavior: FIELD_TYPE_BEHAVIORS.list,
+    });
     expect(partsOf(kind, "home")).toBeUndefined();
   });
 });

@@ -8,10 +8,10 @@ import { object } from "./object";
 import { select } from "./select";
 import { tags } from "./tags";
 import { text } from "./text";
-import type { FieldKind } from "./types";
+import type { FieldTypeBehavior } from "./types";
 
-/** Every kind of field. A new `FieldType` needs an entry here to build. */
-export const KINDS: Record<FieldType, FieldKind> = {
+/** What every field type does. A new `FieldType` needs an entry here to build. */
+export const FIELD_TYPE_BEHAVIORS: Record<FieldType, FieldTypeBehavior> = {
   text,
   textarea: text,
   number,
@@ -25,7 +25,13 @@ export const KINDS: Record<FieldType, FieldKind> = {
   tags,
 };
 
-export const kindOf = (field: FieldDef): FieldKind => KINDS[field.type];
+export const behaviorOf = (field: FieldDef): FieldTypeBehavior =>
+  FIELD_TYPE_BEHAVIORS[field.type];
 
 export { isContainer, shown } from "./types";
-export type { ContainerKind, FieldKind, LeafKind, Part } from "./types";
+export type {
+  ContainerBehavior,
+  FieldTypeBehavior,
+  LeafBehavior,
+  Part,
+} from "./types";

@@ -1,6 +1,6 @@
-import type { LeafKind } from "./types";
+import type { LeafBehavior } from "./types";
 
-export const boolean: LeafKind = {
+export const boolean: LeafBehavior = {
   expected: "true or false",
   normalize(_field, value, fail) {
     if (typeof value === "boolean") return value;
