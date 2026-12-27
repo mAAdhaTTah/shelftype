@@ -21,10 +21,11 @@ import {
   type ActionDef,
   type FieldDef,
 } from "../core/schema";
-import { isEmpty, normalizeValue } from "../core/values";
+import { isEmpty, normalizeKeeping } from "../core/values";
 import type { ObjectService } from "../objects";
 import type { EditorHost } from "./fieldEditor";
-import type { LinkProblem, RelationProblem } from "../core/links";
+import type { FieldProblem } from "../core/conformance";
+import type { RelationProblem } from "../core/links";
 import {
   buildFieldRows,
   showRowProblems,
@@ -334,36 +335,43 @@ export class FieldsPanel extends Component {
   }
 
   /**
-   * Under each field, what is wrong with its links as saved: a target that
-   * does not exist or has another type, or a computed link that is stale.
+   * Under each field, what is wrong with it as saved: a value that does not
+   * fit the field as its type defines it now, a link whose target does not
+   * exist or has another type, or a computed link that is stale.
    */
   private showProblems(
     mounted: Mounted,
     frontmatter: Record<string, unknown>,
   ): void {
     const { file } = mounted;
-    const byField = new Map<string, LinkProblem[]>();
-    for (const problem of this.objects.noteLinkProblems(file, frontmatter)) {
+    const byField = new Map<string, FieldProblem[]>();
+    for (const problem of [
+      ...this.objects.noteValueProblems(file, frontmatter),
+      ...this.objects.noteLinkProblems(file, frontmatter),
+    ]) {
       byField.set(problem.field, [
         ...(byField.get(problem.field) ?? []),
         problem,
       ]);
     }
-    const update = (problem: LinkProblem): ProblemButton | undefined =>
-      problem.kind === "relation"
-        ? {
-            text: "Update",
-            run: () =>
-              void this.objects
-                .setField(
-                  file,
-                  problem.field,
-                  (problem as RelationProblem).expected ?? "",
-                  true,
-                )
-                .catch((error: Error) => new Notice(error.message, 10000)),
-          }
-        : undefined;
+    const set = (name: string, value: unknown) =>
+      void this.objects
+        .setField(file, name, value, true)
+        .catch((error: Error) => new Notice(error.message, 10000));
+    const update = (problem: FieldProblem): ProblemButton | undefined => {
+      if (problem.kind === "relation") {
+        return {
+          text: "Update",
+          run: () =>
+            set(problem.field, (problem as RelationProblem).expected ?? ""),
+        };
+      }
+      if (problem.kind !== "required") return undefined;
+      const value = this.objects.defaultsFor(file, frontmatter)[problem.field];
+      return value === undefined
+        ? undefined
+        : { text: "Fill default", run: () => set(problem.field, value) };
+    };
     for (const [name, row] of mounted.rows) {
       showRowProblems(row, byField.get(name) ?? [], update);
     }
@@ -451,15 +459,10 @@ export class FieldsPanel extends Component {
     ) {
       return;
     }
-    let value: unknown;
-    try {
-      const raw = row.editor.getValue();
-      value = isEmpty(raw) ? undefined : normalizeValue(field, raw);
-      row.el.removeClass("shelftype-invalid");
-    } catch {
-      row.el.addClass("shelftype-invalid");
-      return;
-    }
+    // Parts of the value that do not fit, such as an option that was taken
+    // out of the type, are saved as they were and flagged under the field.
+    const raw = row.editor.getValue();
+    const value = isEmpty(raw) ? undefined : normalizeKeeping(field, raw);
     const current = this.frontmatter(file)[field.name];
     if (JSON.stringify(current ?? null) === JSON.stringify(value ?? null)) {
       return;

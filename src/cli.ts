@@ -16,6 +16,9 @@
  *   obsidian shelftype:remove-type     take a type off a note
  *   obsidian shelftype:new-type        start a new type definition
  *   obsidian shelftype:check           problems in the type definitions
+ *   obsidian shelftype:check-notes     notes whose values do not fit their type
+ *   obsidian shelftype:rename-field    rename a field in a type and its notes
+ *   obsidian shelftype:fill-defaults   fill in defaults on existing notes
  *   obsidian shelftype:docs            the type-definition format
  *
  * One `new` command per type means `obsidian help` shows each type's real
@@ -61,7 +64,13 @@ import {
 } from "./core/view";
 import typeDefinitionDocs from "../docs/type-definitions.md";
 import { linkProblemText, type LinkProblem } from "./core/links";
-import { checkReport, type NewTypeOptions } from "./core/problems";
+import { valueProblems } from "./core/conformance";
+import {
+  checkReport,
+  formatProblem,
+  type NewTypeOptions,
+} from "./core/problems";
+import { renameField } from "./renameField";
 import { parseValue, ValueError } from "./core/values";
 import type {
   ApplyTypeOptions,
@@ -99,6 +108,9 @@ function overview(deps: Deps): string {
     "  shelftype:remove-type path=<note> type=<name>  Take a type off a note",
     "  shelftype:new-type name=<name>  Start a new type: writes a starter type.md",
     "  shelftype:check                 Report problems in the type definitions",
+    "  shelftype:check-notes [type=<name>]  Report notes whose values do not fit their type",
+    "  shelftype:rename-field type=<name> from=<field> to=<field>  Rename a field in a type and its notes",
+    "  shelftype:fill-defaults type=<name>  Fill in defaults on notes that have no value for them",
     "  shelftype:docs                  Print the type-definition format",
     "",
     `Types: ${types.map(t => t.name).join(", ") || "(none defined)"}`,
@@ -595,6 +607,147 @@ async function newType(deps: Deps, params: CliData): Promise<string> {
   }
 }
 
+/** Notes whose values do not fit the fields their types define now. */
+function checkNotes(deps: Deps, params: CliData): string {
+  const only =
+    params.type === undefined ? undefined : typeFlag(deps, params, "check");
+  if (typeof only === "string") return only;
+  const { app, objects } = deps;
+  const files = only
+    ? objects.notesOf(only)
+    : app.vault.getMarkdownFiles().filter(f => objects.typesOf(f).length > 0);
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  const found: {
+    path: string;
+    field: string;
+    at: string;
+    kind: string;
+    problem: string;
+    fix: string;
+  }[] = [];
+  for (const file of files) {
+    const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+    const fields = only ? only.fields : objects.fieldsOf(file);
+    const names = new Set(fields.map(f => f.name));
+    const problems = [
+      ...valueProblems(fields, frontmatter),
+      ...objects.linkProblems(fields, frontmatter, file.path),
+      ...objects
+        .relationProblems(file, frontmatter)
+        .filter(p => names.has(p.field)),
+    ];
+    for (const { field, at, kind, problem, fix } of problems) {
+      found.push({ path: file.path, field, at, kind, problem, fix });
+    }
+  }
+  if (params.format === "json") return JSON.stringify(found, null, 2);
+  const of = only ? `notes of ${only.name}` : "typed notes";
+  if (found.length === 0) {
+    return `No problems found in the ${files.length} ${of}.`;
+  }
+  const notes = new Set(found.map(p => p.path)).size;
+  return [
+    `${found.length} ${found.length === 1 ? "problem" : "problems"} in ${notes} of the ${files.length} ${of}.`,
+    "",
+    ...found
+      .map(p => formatProblem(p.path, p))
+      .join("\n\n")
+      .split("\n"),
+    "",
+    "Fix a value with shelftype:set:<type> or in the note's fields panel. To rename a field across notes, run shelftype:rename-field; to fill in defaults, shelftype:fill-defaults.",
+  ].join("\n");
+}
+
+/** A required option flag's value, or an error naming the flag. */
+function required(params: CliData, name: string, hint: string): string {
+  const value = params[name];
+  if (value === undefined || value === "true" || value.trim() === "") {
+    throw new ValueError(`${name}: give ${hint}, as ${name}=<${hint}>.`);
+  }
+  return value.trim();
+}
+
+const CONFIRM_HINT =
+  "Nothing was changed. Run the command again with confirm to make the change.";
+
+async function renameFieldFromCli(
+  deps: Deps,
+  params: CliData,
+): Promise<string> {
+  const type = typeFlag(deps, params, "rename a field of");
+  if (typeof type === "string") return type;
+  try {
+    const from = required(params, "from", "the field's name");
+    const to = required(params, "to", "the new name");
+    const confirm = params.confirm !== undefined;
+    const result = await renameField(deps, type, from, to, {
+      dryRun: !confirm,
+    });
+    const count = (n: number, noun: string) =>
+      `${n} ${noun}${n === 1 ? "" : "s"}`;
+    const lines = [
+      `${confirm ? "Renamed" : "Would rename"} "${from}" to "${to}" in ${count(result.notes.length, "note")} and ${count(result.definitions.length, "definition file")}.`,
+    ];
+    if (result.definitions.length > 0) {
+      lines.push(
+        "",
+        "Definition files:",
+        ...result.definitions.map(p => `  ${p}`),
+      );
+    }
+    if (result.notes.length > 0) {
+      lines.push("", "Notes:", ...result.notes.map(p => `  ${p}`));
+    }
+    if (result.references.length > 0) {
+      lines.push(
+        "",
+        `These lines still mention "${from}" and were not changed. Check each one:`,
+        ...result.references.map(r => `  ${r.path}:${r.line}  ${r.text}`),
+      );
+    }
+    if (!confirm) lines.push("", CONFIRM_HINT);
+    return lines.join("\n");
+  } catch (error) {
+    return fail((error as Error).message);
+  }
+}
+
+async function fillDefaultsFromCli(
+  deps: Deps,
+  params: CliData,
+): Promise<string> {
+  const type = typeFlag(deps, params, "fill in defaults for");
+  if (typeof type === "string") return type;
+  try {
+    const field =
+      params.field === undefined
+        ? undefined
+        : required(params, "field", "the field's name");
+    const confirm = params.confirm !== undefined;
+    const changes = await deps.objects.fillDefaults(type, {
+      ...(field === undefined ? {} : { field }),
+      dryRun: !confirm,
+    });
+    if (changes.length === 0) {
+      return `Nothing to do: every note of ${type.name} has a value for ${field === undefined ? "each field with a default" : field}.`;
+    }
+    const value = (v: unknown) =>
+      typeof v === "string" ? v : JSON.stringify(v);
+    return [
+      `${confirm ? "Filled in" : "Would fill in"} defaults on ${changes.length} ${changes.length === 1 ? "note" : "notes"}:`,
+      ...changes.map(
+        c =>
+          `  ${c.path}: ${Object.entries(c.values)
+            .map(([k, v]) => `${k}=${value(v)}`)
+            .join(", ")}`,
+      ),
+      ...(confirm ? [] : ["", CONFIRM_HINT]),
+    ].join("\n");
+  } catch (error) {
+    return fail((error as Error).message);
+  }
+}
+
 export function registerCli(plugin: Plugin, deps: Deps): void {
   // The CLI arrived in Obsidian 1.12.2 and is desktop-only.
   if (typeof plugin.registerCliHandler !== "function") return;
@@ -779,6 +932,67 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
         deps.registry.folder,
       );
     },
+  );
+  register(
+    "shelftype:check-notes",
+    "Report notes whose values do not fit their type now: required fields with no value, values that are not an option or of the wrong kind, unknown keys in objects, and link problems",
+    {
+      type: {
+        value: "<name>",
+        description:
+          "Check only this type's notes, against its fields (default: every typed note)",
+      },
+      format: {
+        value: "<text|json>",
+        description: "Output format (default: text)",
+      },
+    },
+    params => checkNotes(deps, params),
+  );
+  register(
+    "shelftype:rename-field",
+    "Rename a field in a type's type.md and in every note of the type. Shows what would change unless given confirm",
+    {
+      type: {
+        value: "<name>",
+        description: "The type the field belongs to",
+        required: true,
+      },
+      from: {
+        value: "<field>",
+        description: "The field's name now",
+        required: true,
+      },
+      to: {
+        value: "<field>",
+        description: "Its new name",
+        required: true,
+      },
+      confirm: {
+        description: "Make the change. Without it, nothing is written",
+      },
+    },
+    params => renameFieldFromCli(deps, params),
+  );
+  register(
+    "shelftype:fill-defaults",
+    "Fill in field defaults on notes of a type that have no value for them. Values already there are kept. Shows what would change unless given confirm",
+    {
+      type: {
+        value: "<name>",
+        description: "The type whose notes to fill in",
+        required: true,
+      },
+      field: {
+        value: "<field>",
+        description:
+          "Fill in only this field (default: every field with a default)",
+      },
+      confirm: {
+        description: "Make the change. Without it, nothing is written",
+      },
+    },
+    params => fillDefaultsFromCli(deps, params),
   );
   register(
     "shelftype:docs",

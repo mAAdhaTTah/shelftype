@@ -60,10 +60,6 @@
 .shelftype-editor textarea {
   resize: vertical;
 }
-.shelftype-invalid input,
-.shelftype-invalid textarea {
-  border-color: var(--text-error);
-}
 
 /* The fields panel, where a typed note's properties sit. */
 .shelftype-panel {

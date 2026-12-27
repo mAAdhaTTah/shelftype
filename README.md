@@ -107,6 +107,9 @@ obsidian shelftype:new:interaction with=web values.title=Launch values.slug=laun
 obsidian shelftype:remove-type path=Inbox/Call.md type=web   # take a type off
 obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
+obsidian shelftype:check-notes type=person   # notes that no longer fit their type
+obsidian shelftype:rename-field type=person from=last_name to=surname confirm
+obsidian shelftype:fill-defaults type=interaction   # preview; add confirm to write
 obsidian shelftype:docs                   # the type-definition format
 ```
 

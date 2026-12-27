@@ -11,6 +11,7 @@ import {
   TFolder,
 } from "obsidian";
 import { combineTypes, typeRemoval } from "./core/compose";
+import { valueProblems, type ValueProblem } from "./core/conformance";
 import {
   linkProblems,
   relationProblems,
@@ -275,6 +276,110 @@ export class ObjectService {
       ...this.linkProblems(this.fieldsOf(file), frontmatter, file.path),
       ...this.relationProblems(file, frontmatter),
     ];
+  }
+
+  /**
+   * What is wrong with a note's values as its types define them now: a
+   * required field with no value, a select value that is not an option, a
+   * value of another shape, an unknown key in an object.
+   */
+  noteValueProblems(file: TFile, frontmatter: Values): ValueProblem[] {
+    return valueProblems(this.fieldsOf(file), frontmatter);
+  }
+
+  /**
+   * The defaults of a note's empty fields, worked out as they would be for
+   * a new note: `{{title}}` is the note's name, `{{date}}` its period on a
+   * periodic type and today otherwise, and other placeholders read the
+   * note's values. A default that does not resolve to a fitting value is
+   * left out. Fields come from all the note's types, or only `only`'s.
+   */
+  defaultsFor(file: TFile, frontmatter: Values, only?: TypeDef): Values {
+    const out: Values = {};
+    const seen = new Set<string>();
+    // An empty key, such as a blank `date:`, would hide the built-in
+    // placeholder of the same name.
+    const known = Object.fromEntries(
+      Object.entries(frontmatter).filter(([, v]) => !isEmpty(v)),
+    );
+    for (const type of only ? [only] : this.typesOf(file)) {
+      const date = this.periodFromName(type, file) ?? moment();
+      for (const field of inputFields(type)) {
+        if (seen.has(field.name)) continue;
+        seen.add(field.name);
+        if (!isEmpty(frontmatter[field.name])) continue;
+        if (field.default === undefined) continue;
+        const raw =
+          typeof field.default === "string"
+            ? fillPlaceholders(
+                field.default,
+                this.context(type, known, date, file.basename),
+              )
+            : field.default;
+        try {
+          const value = normalizeValue(field, raw);
+          if (!isEmpty(value)) out[field.name] = value;
+        } catch {
+          // Not a value of the field's kind: nothing to fill in.
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Fill in the defaults of empty fields on every note of a type, or of one
+   * field. Values already there are never changed. With `dryRun`, work out
+   * what would be filled and change nothing.
+   */
+  async fillDefaults(
+    type: TypeDef,
+    options: { field?: string; dryRun?: boolean } = {},
+  ): Promise<{ path: string; values: Values }[]> {
+    const withDefault = inputFields(type).filter(f => f.default !== undefined);
+    if (options.field !== undefined) {
+      const field = this.inputField(type, options.field);
+      if (field.default === undefined) {
+        throw new ValueError(
+          `${field.name}: this field has no default, so there is nothing to fill in. Fields of "${type.name}" with a default: ${withDefault.map(f => f.name).join(", ") || "(none)"}.`,
+        );
+      }
+    } else if (withDefault.length === 0) {
+      throw new ValueError(
+        `None of the fields of "${type.name}" has a default, so there is nothing to fill in. Give a field "default:" in its type.md first.`,
+      );
+    }
+    const changes: { path: string; values: Values }[] = [];
+    for (const file of this.notesOf(type)) {
+      const values = this.defaultsFor(
+        file,
+        await this.readFrontmatter(file),
+        type,
+      );
+      if (options.field !== undefined) {
+        for (const name of Object.keys(values)) {
+          if (name !== options.field) delete values[name];
+        }
+      }
+      if (Object.keys(values).length > 0) {
+        changes.push({ path: file.path, values });
+      }
+    }
+    changes.sort((a, b) => a.path.localeCompare(b.path));
+    if (options.dryRun) return changes;
+    for (const change of changes) {
+      const file = this.app.vault.getFileByPath(change.path);
+      if (!file) continue;
+      await this.app.fileManager.processFrontMatter(
+        file,
+        (frontmatter: Values) => {
+          for (const [name, value] of Object.entries(change.values)) {
+            if (isEmpty(frontmatter[name])) frontmatter[name] = value;
+          }
+        },
+      );
+    }
+    return changes;
   }
 
   /** The first day of the period a periodic note's name gives. */

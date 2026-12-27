@@ -75,9 +75,13 @@ beforeEach(() => {
   };
 });
 
-type Fixture = [path: string, fields: Record<string, unknown>, body?: string];
+export type Fixture = [
+  path: string,
+  fields: Record<string, unknown>,
+  body?: string,
+];
 
-function seed(...fixtures: Fixture[]) {
+export function seed(...fixtures: Fixture[]) {
   reserve(...fixtures.map(([path]) => path));
   const contents = fixtures.map(
     ([path, fields, body = ""]): [string, string] => [

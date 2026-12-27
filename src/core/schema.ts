@@ -201,6 +201,8 @@ const str = (v: unknown): string | undefined =>
 const NAME_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 /** What a type's name may be: it becomes part of command IDs. */
 export const TYPE_NAME_RE = NAME_RE;
+/** What a field's name may be: the same rule as a type's. */
+export const FIELD_NAME_RE = NAME_RE;
 
 export function humanize(name: string): string {
   const words = name.replace(/[_-]+/g, " ").trim();
@@ -289,7 +291,10 @@ function distance(a: string, b: string): number {
 }
 
 /** The known word a mistyped one was probably meant to be. */
-function nearest(word: string, known: readonly string[]): string | undefined {
+export function nearest(
+  word: string,
+  known: readonly string[],
+): string | undefined {
   const scored = known
     .map(k => ({ k, d: distance(word.toLowerCase(), k.toLowerCase()) }))
     .sort((a, b) => a.d - b.d)[0];

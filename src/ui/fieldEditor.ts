@@ -95,21 +95,38 @@ class NoteSuggest extends AbstractInputSuggest<TFile> {
   }
 }
 
+/**
+ * A value the input cannot show, such as `abc` in a number field or a date
+ * written another way, is kept and handed back until the user edits the
+ * input, so saving another part of the note never loses it. Problems with
+ * it are shown under the field.
+ */
 function inputEditor(
   parent: HTMLElement,
   input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   read: (raw: string) => unknown,
   write: (value: unknown) => string,
   onChange: OnChange,
+  /** Called with the text about to be shown, before it is. */
+  prepare?: (next: string) => void,
 ): FieldEditor {
-  input.addEventListener("input", () => onChange(false));
-  input.addEventListener("change", () => onChange(true));
+  let kept: unknown;
+  input.addEventListener("input", () => {
+    kept = undefined;
+    onChange(false);
+  });
+  input.addEventListener("change", () => {
+    kept = undefined;
+    onChange(true);
+  });
   return {
     el: parent,
-    getValue: () => read(input.value),
+    getValue: () => (kept === undefined ? read(input.value) : kept),
     setValue: value => {
       const next = write(value);
+      prepare?.(next);
       if (input.value !== next) input.value = next;
+      kept = !isEmpty(value) && isEmpty(read(input.value)) ? value : undefined;
     },
     isBusy: () => input.doc.activeElement === input,
     focus: () => input.focus(),
@@ -340,6 +357,8 @@ function objectEditor(
     cell.appendChild(editor.el);
     return { sub, editor };
   });
+  // Keys the field does not define are not shown, but kept in the value.
+  let extra: Record<string, unknown> = {};
   return {
     el,
     getValue: () => {
@@ -348,6 +367,7 @@ function objectEditor(
         const v = editor.getValue();
         if (!isEmpty(v)) out[sub.name] = v;
       }
+      Object.assign(out, extra);
       return Object.keys(out).length > 0 ? out : undefined;
     },
     setValue: value => {
@@ -355,6 +375,10 @@ function objectEditor(
         typeof value === "object" && value !== null && !Array.isArray(value)
           ? (value as Record<string, unknown>)
           : {};
+      const names = new Set(parts.map(p => p.sub.name));
+      extra = Object.fromEntries(
+        Object.entries(record).filter(([key]) => !names.has(key)),
+      );
       for (const { sub, editor } of parts) editor.setValue(record[sub.name]);
     },
     isBusy: () => parts.some(p => p.editor.isBusy()),
@@ -396,11 +420,20 @@ export function createFieldEditor(
         type: "checkbox",
         attr: { "aria-label": field.label },
       });
-      input.addEventListener("change", () => onChange(true));
+      // A value that is neither true nor false is kept until it is clicked.
+      let kept: unknown;
+      input.addEventListener("change", () => {
+        kept = undefined;
+        onChange(true);
+      });
       return {
         el: wrap,
-        getValue: () => input.checked,
-        setValue: value => (input.checked = value === true),
+        getValue: () => (kept === undefined ? input.checked : kept),
+        setValue: value => {
+          input.checked = value === true;
+          kept =
+            isEmpty(value) || typeof value === "boolean" ? undefined : value;
+        },
         isBusy: () => false,
         focus: () => input.focus(),
       };
@@ -440,7 +473,28 @@ export function createFieldEditor(
       for (const option of field.options ?? []) {
         input.createEl("option", { value: option.value, text: option.label });
       }
-      return inputEditor(wrap, input, emptyToUndefined, asText, onChange);
+      // A saved value that is no longer an option is shown as it is, so it
+      // stays in the note until another is picked.
+      const known = new Set(["", ...(field.options ?? []).map(o => o.value)]);
+      const prepare = (next: string) => {
+        for (const old of Array.from(input.querySelectorAll("[data-stale]"))) {
+          if (old.getAttribute("value") !== next) old.remove();
+        }
+        if (known.has(next) || input.querySelector("[data-stale]")) return;
+        input.createEl("option", {
+          value: next,
+          text: `${next} (not an option)`,
+          attr: { "data-stale": "" },
+        });
+      };
+      return inputEditor(
+        wrap,
+        input,
+        emptyToUndefined,
+        asText,
+        onChange,
+        prepare,
+      );
     }
     case "link": {
       const editor = linkEditor(host, field, field, false, onChange);

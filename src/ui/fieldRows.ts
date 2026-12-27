@@ -2,7 +2,7 @@
  * The one form Shelftype has: a labelled row per field. The creation dialog
  * and the fields panel on a note are both made of these rows.
  */
-import type { LinkProblem } from "../core/links";
+import type { FieldProblem } from "../core/conformance";
 import type { FieldDef } from "../core/schema";
 import {
   createFieldEditor,
@@ -54,7 +54,10 @@ export function buildFieldRows(
   return rows;
 }
 
-/** A button shown with a problem, as Update is with a stale period link. */
+/**
+ * A button shown with a problem, as Update is with a stale period link and
+ * Fill default with a required field that has a default.
+ */
 export interface ProblemButton {
   text: string;
   run(): void;
@@ -67,8 +70,8 @@ export interface ProblemButton {
  */
 export function showRowProblems(
   row: FieldRow,
-  problems: LinkProblem[],
-  button?: (problem: LinkProblem) => ProblemButton | undefined,
+  problems: FieldProblem[],
+  button?: (problem: FieldProblem) => ProblemButton | undefined,
 ): void {
   const key = JSON.stringify(problems);
   if (row.problems.dataset.key === key) return;
