@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { valueProblems } from "../src/core/conformance";
 import type { FieldDef } from "../src/core/schema";
-import { normalizeKeeping } from "../src/core/values";
+import { normalizeKeeping } from "../src/core/fields";
 
 const field = (extra: Partial<FieldDef>): FieldDef => ({
   name: "f",

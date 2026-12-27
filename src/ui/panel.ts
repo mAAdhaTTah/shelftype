@@ -21,7 +21,8 @@ import {
   type ActionDef,
   type FieldDef,
 } from "../core/schema";
-import { isEmpty, normalizeKeeping } from "../core/values";
+import { normalizeKeeping } from "../core/fields";
+import { isEmpty } from "../core/values";
 import type { ObjectService } from "../objects";
 import type { EditorHost } from "./fieldEditor";
 import type { FieldProblem } from "../core/conformance";

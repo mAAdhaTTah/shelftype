@@ -7,9 +7,10 @@
  * These are reported, never enforced: the fields panel keeps a value it
  * cannot show, and shows what is wrong with it under the field.
  */
+import { fields, normalizeValue, valueHint } from "./fields";
+import { isContainer, behaviorOf, shown } from "./fieldTypes";
 import { nearest, type FieldDef, type Problem } from "./schema";
-import { valueToText } from "./template";
-import { isEmpty, normalizeValue, valueHint, ValueError } from "./values";
+import { isEmpty, ValueError } from "./values";
 
 /** A problem with the value of one of a note's fields. */
 export interface FieldProblem extends Problem {
@@ -24,24 +25,6 @@ export type ValueProblemKind = "required" | "option" | "shape" | "key";
 export interface ValueProblem extends FieldProblem {
   kind: ValueProblemKind;
 }
-
-const EXPECTED: Partial<Record<FieldDef["type"], string>> = {
-  text: "text",
-  textarea: "text",
-  number: "a number",
-  boolean: "true or false",
-  date: "a date",
-  datetime: "a date and time",
-  link: "a link to a note",
-  list: "a list",
-  object: "a set of keys",
-};
-
-const shown = (value: unknown): string =>
-  typeof value === "string" ? `"${value}"` : JSON.stringify(value);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * The problems with a note's values, field by field. Fields Shelftype
@@ -82,92 +65,49 @@ function check(
   top: string,
   at: string,
 ): ValueProblem[] {
-  const problem = (
-    kind: ValueProblemKind,
-    text: string,
-    fix: string,
-  ): ValueProblem => ({ kind, field: top, at, problem: text, fix });
-  switch (field.type) {
-    case "list": {
-      if (!Array.isArray(value)) {
-        return [
-          problem(
-            "shape",
-            `${shown(value)} is a single value, not a list.`,
-            'Make it a list: one item per line, each starting with "- ". Editing the field in the fields panel does this.',
-          ),
-        ];
-      }
-      const item = field.of;
-      if (!item) return [];
-      return value.flatMap((v, i) =>
-        isEmpty(v)
-          ? []
-          : check({ ...item, name: field.name }, v, top, `${at}[${i + 1}]`),
-      );
-    }
-    case "object": {
-      if (!isRecord(value)) {
-        return [
-          problem(
-            "shape",
-            `${shown(value)} is not ${EXPECTED.object}.`,
-            `Write it as ${valueHint(field)}.`,
-          ),
-        ];
-      }
-      const known = field.fields ?? [];
-      const names = known.map(f => f.name);
-      const out: ValueProblem[] = [];
-      for (const sub of known) {
-        const v = value[sub.name];
-        if (!isEmpty(v)) out.push(...check(sub, v, top, `${at}.${sub.name}`));
-      }
-      for (const key of Object.keys(value)) {
-        if (names.includes(key)) continue;
-        const guess = nearest(key, names);
-        out.push(
-          problem(
-            "key",
-            `"${key}" is not one of its keys, so the fields panel does not show it.`,
-            `${guess ? `Rename it to "${guess}", or remove it` : "Remove it"}. Its keys are: ${names.join(", ") || "(none)"}.`,
-          ),
-        );
-      }
-      return out;
-    }
-    case "select": {
-      const options = field.options ?? [];
-      const values = options.map(o => o.value);
-      if (typeof value === "string" && values.includes(value)) return [];
-      const text = valueToText(value);
-      const byLabel = options.find(
-        o => o.label.toLowerCase() === text.trim().toLowerCase(),
-      );
-      const guess = byLabel?.value ?? nearest(text, values);
-      return [
-        problem(
-          "option",
-          `${shown(value)} is not one of the options.`,
-          `${guess ? `Did you mean "${guess}"? ` : ""}Pick one of: ${values.join(", ")}.`,
-        ),
-      ];
-    }
-    case "tags":
-      return [];
-    default:
-      try {
-        normalizeValue(field, value);
-        return [];
-      } catch (error) {
-        if (!(error instanceof ValueError)) throw error;
-        return [
-          problem(
-            "shape",
-            `${shown(value)} is not ${EXPECTED[field.type] ?? field.type}.`,
-            `Set it again in the fields panel, or write it as ${valueHint(field)}.`,
-          ),
-        ];
-      }
+  const problem = (found: {
+    kind: ValueProblemKind;
+    problem: string;
+    fix: string;
+  }): ValueProblem => ({ ...found, field: top, at });
+  const behavior = behaviorOf(field);
+  if (isContainer(behavior)) {
+    const split = behavior.split(field, value, at);
+    if (!split) return [problem(behavior.wrongShape(field, value, fields))];
+    const { parts, keys } = split;
+    // The parts the field defines first, then the keys it does not.
+    return [
+      ...parts.flatMap(p =>
+        p.field && !isEmpty(p.value) ? check(p.field, p.value, top, p.at) : [],
+      ),
+      ...parts
+        .filter(p => !p.field)
+        .map(p => {
+          const key = String(p.key);
+          const guess = nearest(key, keys);
+          return problem({
+            kind: "key",
+            problem: `"${key}" is not one of its keys, so the fields panel does not show it.`,
+            fix: `${guess ? `Rename it to "${guess}", or remove it` : "Remove it"}. Its keys are: ${keys.join(", ") || "(none)"}.`,
+          });
+        }),
+    ];
+  }
+  if (behavior.problem) {
+    const found = behavior.problem(field, value);
+    return found ? [problem(found)] : [];
+  }
+  try {
+    normalizeValue(field, value);
+    return [];
+  } catch (error) {
+    if (!(error instanceof ValueError)) throw error;
+    return [
+      problem({
+        kind: "shape",
+        problem: `${shown(value)} is not ${behavior.expected}.`,
+        fix: `Set it again in the fields panel, or write it as ${valueHint(field)}.`,
+      }),
+    ];
   }
 }

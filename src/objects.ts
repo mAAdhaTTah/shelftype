@@ -12,6 +12,7 @@ import {
 } from "obsidian";
 import { combineTypes, typeRemoval } from "./core/compose";
 import { valueProblems, type ValueProblem } from "./core/conformance";
+import { normalizeValue } from "./core/fields";
 import {
   linkProblems,
   relationProblems,
@@ -46,7 +47,6 @@ import {
   buildFrontmatter,
   inTypeOrder,
   isEmpty,
-  normalizeValue,
   toLink,
   ValueError,
   withTags,
