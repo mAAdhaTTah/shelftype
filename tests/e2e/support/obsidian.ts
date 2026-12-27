@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
-const repo = realpathSync(
+export const repo = realpathSync(
   join(dirname(fileURLToPath(import.meta.url)), "../../.."),
 );
 export const vault = join(repo, "vault");

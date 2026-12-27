@@ -9,6 +9,7 @@
     "build": "node esbuild.config.mjs production",
     "build:vault": "node esbuild.config.mjs production --vault vault",
     "vault:setup": "node scripts/setup-vault.mjs",
+    "docs:cli": "node scripts/cli-docs.mjs",
     "fix": "npm run fix:format && npm run fix:lint",
     "fix:format": "prettier --write .",
     "fix:lint": "eslint --fix .",

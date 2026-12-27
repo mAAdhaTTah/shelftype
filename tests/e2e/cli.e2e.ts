@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   ob,
@@ -7,6 +9,7 @@ import {
   frontmatter,
   body,
   read,
+  repo,
 } from "./support/obsidian";
 import {
   reserve,
@@ -55,6 +58,15 @@ describe("CLI discovery", () => {
     ]) {
       expect.soft(personHelp).toContain(flag);
     }
+  });
+  it("keeps docs/cli.md in step with the CLI's help", () => {
+    const check = spawnSync(
+      process.execPath,
+      [join(repo, "scripts", "cli-docs.mjs"), "--check"],
+      { encoding: "utf8", timeout: 120000 },
+    );
+    expect(check.stderr, "npm run docs:cli regenerates it").toBe("");
+    expect(check.status).toBe(0);
   });
   it("lists loaded types as JSON", () => {
     const types = JSON.parse(obReadOnly("shelftype:types", "format=json")) as {

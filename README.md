@@ -70,10 +70,19 @@ From that folder you get:
   edit, with the "Remove from inbox" button under it.
 - The type applied to any empty note that appears in `objects/interactions`.
 
-[docs/type-definitions.md](docs/type-definitions.md) is the full reference,
-including periodic types (daily, weekly), notes with more than one type, and
-how Templater fits in. The test vault's definitions in
-[vault/\_meta/types](vault/_meta/types) are working examples.
+The test vault's definitions in [vault/\_meta/types](vault/_meta/types) are
+working examples.
+
+## Documentation
+
+- [Type definitions](docs/type-definitions.md): the format, including
+  periodic types (daily, weekly) and how Templater fits in.
+- [Typed notes](docs/notes.md): what a type does to its notes in Obsidian.
+- [Notes with more than one type](docs/multiple-types.md).
+- [When a type changes](docs/changing-types.md): bringing existing notes in
+  line.
+- [Script API](docs/api.md): for scripts and other plugins.
+- [CLI reference](docs/cli.md): every command, as `obsidian help` shows it.
 
 ## Commands
 
@@ -92,35 +101,21 @@ In Obsidian:
 On the Obsidian CLI (desktop):
 
 ```sh
-obsidian shelftype                        # what Shelftype is, and the types
-obsidian shelftype:types                  # the types, their folders and fields
-obsidian shelftype:types format=json      # every type's full schema
+obsidian shelftype                        # what Shelftype is, and every command
 obsidian shelftype:describe type=person   # one type, with an example command
 obsidian shelftype:new:person values.first_name=Ada values.last_name=Lovelace \
   values.emails=ada@example.com,countess@example.com
-obsidian shelftype:apply:interaction path=Inbox/Call.md values.title=Call  # type a note
 obsidian shelftype:set:person path="objects/people/Ada Lovelace.md" values.company=  # clear a field
 obsidian shelftype:get path="objects/people/Ada Lovelace.md"  # types, values, actions
-obsidian shelftype:list type=person fields=first_name,emails  # a type's notes
-obsidian shelftype:action path=Inbox/Call.md id=remove-from-inbox  # run an action
-obsidian shelftype:new:interaction with=web values.title=Launch values.slug=launch
-obsidian shelftype:remove-type path=Inbox/Call.md type=web   # take a type off
-obsidian shelftype:new-type name=book folder=objects/books  # start a type
 obsidian shelftype:check                  # problems in the definitions
-obsidian shelftype:check-notes type=person   # notes that no longer fit their type
-obsidian shelftype:rename-field type=person from=last_name to=surname confirm
-obsidian shelftype:fill-defaults type=interaction   # preview; add confirm to write
-obsidian shelftype:docs                   # the type-definition format
+obsidian help shelftype:list              # any command's flags
 ```
 
 Each type has its own `shelftype:new:<type>`, `shelftype:apply:<type>` and
-`shelftype:set:<type>` commands, so `obsidian help` shows that type's real flags. Each field is a
-`values.<name>` flag, apart from options such as `open`, so a field can have
-any name. Lists take comma-separated items or a JSON array;
-objects and lists of objects take JSON; links take a note name. The command
-prints the path of the note, or a line starting `Error:`. A link to a note of
-the wrong type is an error. A link to a note that does not exist yet is saved,
-with a line starting `Warning:` after the path.
+`shelftype:set:<type>` commands, so `obsidian help` shows that type's real
+flags. Each field is a `values.<name>` flag, apart from options such as
+`open`, so a field can have any name. [docs/cli.md](docs/cli.md) has the help
+for every command.
 
 `shelftype:check` is how to find out why a definition is not doing what it
 should. Each problem gives the file and line, what is wrong, and the fix. In
@@ -143,12 +138,12 @@ definitions** goes to any of them.
   preview, an embed or a canvas card too.
 - **Other plugins and scripts** create a note with
   `app.plugins.plugins.shelftype.api.createObject(type, options)`. See
-  [Creating a note from a script](docs/type-definitions.md#creating-a-note-from-a-script).
+  [Creating a note](docs/api.md#creating-a-note).
   They type a note they created themselves with
   `api.applyType(file, type, options)`. The
   Google Calendar plugin's event-note template can pass the event's values
   this way, optionally opening the type's form for the rest. See
-  [Typing a note that already exists](docs/type-definitions.md#typing-a-note-that-already-exists).
+  [Typing a note that already exists](docs/api.md#typing-a-note-that-already-exists).
   They change fields of a typed note with `api.setFields(file, type, values)`.
 
 ## Installing it into a vault
@@ -183,6 +178,11 @@ npm run test:e2e
 npm run test:e2e -- tests/e2e/bases.e2e.ts
 npm run test:e2e -- -t "Remove from inbox"
 ```
+
+[docs/cli.md](docs/cli.md) is generated from the CLI's help. After changing a
+command's description or flags, rebuild into the test vault and run
+`npm run docs:cli` with it open. The live suite fails while the file is out of
+date.
 
 `npm run test:acceptance` remains an alias. The scenarios share a running
 Obsidian instance and run serially. Each sets up its own notes and restores
