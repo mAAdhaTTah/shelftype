@@ -114,6 +114,14 @@ function overview(deps: Deps): string {
     "  shelftype:fill-defaults type=<name>  Fill in defaults on notes that have no value for them",
     "  shelftype:docs                  Print the type-definition format",
     "",
+    "Run obsidian help <command> for a command's flags.",
+    "",
+    "Output:",
+    "  A command that writes prints the note's path, or a line starting Error: and changes nothing.",
+    "  A link to a note without the field's `to` type is an error. A link to a note that does not exist",
+    "  is saved, and a line starting Warning: follows the path.",
+    "  format=json, where a command takes it, prints JSON for scripts.",
+    "",
     `Types: ${types.map(t => t.name).join(", ") || "(none defined)"}`,
     `Type definitions live in: ${deps.registry.folder}/`,
   ].join("\n");
@@ -810,7 +818,8 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       },
       format: {
         value: "<text|json>",
-        description: "Output format (default: text)",
+        description:
+          "Output format (default: text). json gives { path, types, fields: { <name>: value or null }, actions: [{ id, label, applies }], problems: [{ field, problem, fix }] }",
       },
     },
     params => getObject(deps, params),
@@ -870,7 +879,7 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       format: {
         value: "<text|json>",
         description:
-          "Output format (default: text, a tab-separated table with a header row)",
+          "Output format (default: text, a tab-separated table with a header row). json gives [{ path, values }], with null for a missing value",
       },
     },
     params => listObjects(deps, params),
@@ -945,7 +954,8 @@ export function registerCli(plugin: Plugin, deps: Deps): void {
       },
       format: {
         value: "<text|json>",
-        description: "Output format (default: text)",
+        description:
+          "Output format (default: text). json gives [{ path, field, at, kind, problem, fix }], where kind is required, option, shape, key, missing, type or relation",
       },
     },
     params => checkNotes(deps, params),

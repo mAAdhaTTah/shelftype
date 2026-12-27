@@ -18,7 +18,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Keep test writes and Obsidian's profile and CLI socket private to this run.
-cp -R vault scripts tests vitest.e2e.config.mjs package.json "$work/"
+cp -R vault scripts tests docs vitest.e2e.config.mjs package.json "$work/"
 ln -s "$PWD/node_modules" "$work/node_modules"
 cd "$work"
 version=1.15.1
