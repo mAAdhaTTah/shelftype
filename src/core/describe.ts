@@ -149,7 +149,10 @@ export function newObjectDescription(type: TypeDef): string {
   const where = type.periodic
     ? `named by its date`
     : `at ${type.folder ? `${type.folder}/` : ""}${type.filename}.md`;
-  return `Create a new ${type.label.toLowerCase()} note ${where}, with no form. Prints the new path`;
+  const prints = type.periodic
+    ? "Prints the new path, or the path of the note already there for that date, which is left as it was"
+    : "Prints the new path";
+  return `Create a new ${type.label.toLowerCase()} note ${where}, with no form. ${prints}`;
 }
 
 export function exampleCommand(type: TypeDef): string {

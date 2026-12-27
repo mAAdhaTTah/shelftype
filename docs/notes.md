@@ -151,6 +151,11 @@ A [periodic type](type-definitions.md#periodic-types)'s notes are named by
 date. Creating one takes a date (today by default) instead of a filename. Its
 `relation` links are filled in, not asked for.
 
+When the note for that date already exists, creating it gives back that
+note, left as it was, as Calendar does: the **New** command opens it, and
+`shelftype:new:<type>` and `createObject` return its path. Values given for
+it are not used. When other types are added, it is an error instead.
+
 When a note is created, the notes either side of it are updated too: the
 previous note's `next` and the following note's `previous` point at the new
 one.

@@ -25,7 +25,6 @@ import {
 } from "./core/problems";
 import { isEmpty, ValueError } from "./core/values";
 import {
-  ObjectExistsError,
   ObjectService,
   type ApplyTypeOptions,
   type ApplyTypeResult,
@@ -100,13 +99,17 @@ export interface CreateObjectApiOptions {
    * the names of the fields to show. Default: no form.
    */
   form?: boolean | string[];
-  /** Open the new note. */
+  /** Open the new note, or the periodic note that was already there. */
   open?: boolean;
 }
 
-/** Where the new note is, or that its form was cancelled and nothing made. */
+/**
+ * Where the note is, and whether it was a periodic note already there rather
+ * than a new one; or that its form was cancelled and nothing made.
+ */
 export type CreateObjectResult =
-  { path: string; cancelled?: never } | { cancelled: true; path?: never };
+  | { path: string; existed: boolean; cancelled?: never }
+  | { cancelled: true; path?: never; existed?: never };
 
 /** What other plugins and scripts call, as `app.plugins.plugins.shelftype.api`. */
 export interface ShelftypeApi {
@@ -529,26 +532,12 @@ export default class ShelftypePlugin extends Plugin {
         const options: CreateOptions =
           type.periodic && typeof date === "string" ? { date } : {};
         if (chosen.length > 0) options.with = added(chosen);
-        let file: TFile;
-        try {
-          file = await this.objects.create(
-            type,
-            type.periodic ? rest : submitted,
-            options,
-          );
-        } catch (error) {
-          // A periodic note that exists is simply opened, as Calendar does.
-          if (
-            !(error instanceof ObjectExistsError) ||
-            !type.periodic ||
-            chosen.length > 0
-          ) {
-            throw error;
-          }
-          const existing = this.app.vault.getAbstractFileByPath(error.path);
-          if (!(existing instanceof TFile)) throw error;
-          file = existing;
-        }
+        // A periodic note that exists is simply opened, as Calendar does.
+        const { file } = await this.objects.createOrOpen(
+          type,
+          type.periodic ? rest : submitted,
+          options,
+        );
         await this.app.workspace.getLeaf(false).openFile(file);
       },
     });
@@ -603,9 +592,14 @@ export default class ShelftypePlugin extends Plugin {
       if (options.content !== undefined) {
         createOptions.content = options.content;
       }
-      const file = await this.objects.create(primary, values, createOptions);
+      // A periodic note that exists is given back, as the New command opens it.
+      const { file, existed } = await this.objects.createOrOpen(
+        primary,
+        values,
+        createOptions,
+      );
       if (options.open) await this.app.workspace.getLeaf(false).openFile(file);
-      return { path: file.path };
+      return { path: file.path, existed };
     };
     const fields = options.form
       ? this.createFields(

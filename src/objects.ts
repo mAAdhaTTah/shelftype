@@ -25,6 +25,7 @@ import {
   periodStart,
   PERIODS,
   RELATION_PERIOD,
+  reusesExisting,
   type MomentFactory,
 } from "./core/periodic";
 import {
@@ -735,6 +736,35 @@ export class ObjectService {
     }
     await this.afterWrite(type, file, content, related);
     return file;
+  }
+
+  /**
+   * Create an object, or, when it is a periodic note made as its type alone
+   * and its note exists, give back that note untouched: `given` and
+   * `options.content` are not used then. Any other name collision is an
+   * `ObjectExistsError`, as `create` throws.
+   */
+  async createOrOpen(
+    primary: TypeDef,
+    given: Values,
+    options: CreateOptions = {},
+  ): Promise<{ file: TFile; existed: boolean }> {
+    try {
+      return {
+        file: await this.create(primary, given, options),
+        existed: false,
+      };
+    } catch (error) {
+      if (
+        !(error instanceof ObjectExistsError) ||
+        !reusesExisting(primary, options.with ?? [])
+      ) {
+        throw error;
+      }
+      const existing = this.app.vault.getAbstractFileByPath(error.path);
+      if (!(existing instanceof TFile)) throw error;
+      return { file: existing, existed: true };
+    }
   }
 
   /** An error unless notes can be created as the type on its own. */

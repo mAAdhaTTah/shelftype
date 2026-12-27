@@ -201,9 +201,17 @@ async function createFromCli(
     if (added.length > 0) options.with = added;
     if (type.periodic && params.date !== undefined) options.date = params.date;
     if (params.content !== undefined) options.content = params.content;
-    const file: TFile = await deps.objects.create(type, values, options);
+    // A periodic note that exists is given back, as the New command opens it.
+    const { file, existed } = await deps.objects.createOrOpen(
+      type,
+      values,
+      options,
+    );
     if (params.open !== undefined) {
       await deps.app.workspace.getLeaf(false).openFile(file);
+    }
+    if (existed) {
+      return `${file.path}\nThis ${type.label.toLowerCase()} note already existed, so it was left as it was: no values or content were added.`;
     }
     return withWarnings(
       file.path,

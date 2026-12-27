@@ -30,7 +30,7 @@ describe("Creating a note through the API", () => {
       await createObject("person", {
         values: { first_name: "Api", last_name: "Person", company: "Engines" },
       }),
-    ).toEqual({ path: apiPerson });
+    ).toEqual({ path: apiPerson, existed: false });
     expect(frontmatter(apiPerson)).toMatchObject({
       first_name: "Api",
       last_name: "Person",
@@ -66,7 +66,7 @@ describe("Creating a note through the API", () => {
         date: "2026-11-15",
         content: "Written by a script.",
       }),
-    ).toEqual({ path });
+    ).toEqual({ path, existed: false });
     expect.soft(frontmatter(path)).toMatchObject({ date: "2026-11-15" });
     expect(body(path)).toContain("Written by a script.");
   });
@@ -85,7 +85,7 @@ describe("Creating a note through the API", () => {
         values: { first_name: "Api", last_name: "Person", slug: "api-person" },
         with: ["web"],
       }),
-    ).toEqual({ path: apiPerson });
+    ).toEqual({ path: apiPerson, existed: false });
     expect(frontmatter(apiPerson)).toMatchObject({
       slug: "api-person",
       tags: ["inbox", "person", "web"],
@@ -134,7 +134,7 @@ describe("Creating a note through the API form", () => {
     expect
       .soft(form)
       .toEqual({ first: "Api", heading: "New person", button: "Create" });
-    expect(await settled()).toEqual({ path: apiPerson });
+    expect(await settled()).toEqual({ path: apiPerson, existed: false });
     expect(frontmatter(apiPerson)).toMatchObject({ company: "Engines" });
   });
 
@@ -173,6 +173,6 @@ describe("Creating a note through the API form", () => {
       return error;
     });
     expect.soft(error).toContain(`A note already exists at ${ada}`);
-    expect(await settled()).toEqual({ path: apiPerson });
+    expect(await settled()).toEqual({ path: apiPerson, existed: false });
   });
 });

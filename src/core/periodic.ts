@@ -2,7 +2,7 @@
  * Date arithmetic for periodic types (daily, weekly and so on). Pure apart
  * from the moment factory it is handed.
  */
-import type { Periodicity, Relation } from "./schema";
+import type { Periodicity, Relation, TypeDef } from "./schema";
 import { ValueError } from "./values";
 
 /** The subset of moment.js used here. */
@@ -86,4 +86,17 @@ export function findNeighbours(
   if (previous) out.previous = previous.name;
   if (next) out.next = next.name;
   return out;
+}
+
+/**
+ * Whether creating a note whose name is taken gives back the note that is
+ * there instead of failing: only for a periodic note made as its type alone,
+ * as Calendar opens today's note. Adding other types would change that
+ * note, so a collision then stays an error, as it does for any other type.
+ */
+export function reusesExisting(
+  primary: Pick<TypeDef, "periodic">,
+  added: readonly unknown[],
+): boolean {
+  return primary.periodic !== undefined && added.length === 0;
 }
