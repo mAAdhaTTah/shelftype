@@ -5,6 +5,8 @@
 // while it runs, and the workspace is put back after.
 //
 //   node scripts/screenshots.mjs
+
+/* global app -- The callbacks passed to run() execute in Obsidian, where app is a global. */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
