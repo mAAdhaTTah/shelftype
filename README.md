@@ -181,8 +181,9 @@ npm run test:e2e -- -t "Remove from inbox"
 
 [docs/cli.md](docs/cli.md) is generated from the CLI's help. After changing a
 command's description or flags, rebuild into the test vault and run
-`npm run docs:cli` with it open. The live suite fails while the file is out of
-date.
+`npm run docs:cli` with it open. It adds two example types, `book` and
+`journal`, to the vault while it runs and removes them after. The live suite
+fails while the file is out of date.
 
 `npm run test:acceptance` remains an alias. The scenarios share a running
 Obsidian instance and run serially. Each sets up its own notes and restores

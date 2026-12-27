@@ -149,96 +149,77 @@ Output:
 ## Commands for each type
 
 Each type gets its own `new` (unless it is a mixin), `apply` and `set`
-commands, whose flags are that type's fields. These are the test vault's
-person and daily types; `obsidian help shelftype:new:<type>` shows any other.
+commands, whose flags are that type's fields. They are shown here for two
+example types: `book`, with a field of every kind, and `journal`, a
+monthly periodic type. `obsidian help shelftype:new:<type>` shows your own.
 
-### shelftype:new:person
+### shelftype:new:book
 
 ```text
-  shelftype:new:person  [Shelftype]: Create a new person note at objects/people/{{first_name}} {{last_name}}.md, with no form. Prints the new path
+  shelftype:new:book    [Shelftype]: Create a new book note at objects/books/{{title}}.md, with no form. Prints the new path
     content=<markdown>  - Text to add after the type's body template
     open                - Open the new note in Obsidian
     with=<type,type>    - Other types the note is too, such as web. Their fields are values.<name> flags as well
-    values.first_name=<text>  - First name (text) (required)
-    values.last_name=<text>  - Last name (text) (required)
-    values.birthday=<YYYY-MM-DD>  - Birthday (date)
-    values.phone_numbers=<[{"type":"mobile|home|unknown","number":"text"},...]>  - Phone numbers (list of object)
-    values.addresses=<text,... or JSON array>  - Addresses (list of text)
-    values.company=<text>  - Company (text)
-    values.emails=<text,... or JSON array>  - Emails (list of text)
-    values.facebook=<text>  - Facebook (text)
-    values.github=<text>  - Github (text)
-    values.image=<text> - Image (text)
-    values.job_title=<text>  - Job title (text)
-    values.linkedin=<text>  - Linkedin (text)
-    values.location=<text>  - Location (text)
-    values.twitter=<text>  - Twitter (text)
-    values.circles=<note name,... or JSON array>  - Circles (list of link)
-    values.outreaches=<note name,... or JSON array>  - Outreaches (list of link)
-    values.websites=<text,... or JSON array>  - Websites (list of text)
+    values.title=<text> - Title (text) (required)
+    values.summary=<text>  - Summary (textarea)
+    values.pages=<number>  - Pages (number)
+    values.read         - Read (boolean)
+    values.published=<YYYY-MM-DD>  - Published (date)
+    values.started=<YYYY-MM-DD HH:mm>  - Started (datetime)
+    values.format=<hardcover|paperback|ebook>  - Format (select)
+    values.sequel=<book name>  - Sequel (link to book)
+    values.genres=<text,... or JSON array>  - Genres (list of text)
+    values.series=<{"name":"text","number":"number"}>  - Series (object)
 ```
 
-### shelftype:new:daily
+### shelftype:new:journal
 
 ```text
-  shelftype:new:daily   [Shelftype]: Create a new daily note named by its date, with no form. Prints the new path
-    date=<YYYY-MM-DD>   - Any date in the daily note's period (default: today)
+  shelftype:new:journal [Shelftype]: Create a new journal note named by its date, with no form. Prints the new path
+    date=<YYYY-MM-DD>   - Any date in the journal note's period (default: today)
     content=<markdown>  - Text to add after the type's body template
     open                - Open the new note in Obsidian
     with=<type,type>    - Other types the note is too, such as web. Their fields are values.<name> flags as well
+    values.highlight=<text>  - Highlight (text)
 ```
 
-### shelftype:apply:person
+### shelftype:apply:book
 
 ```text
-  shelftype:apply:person[Shelftype]: Give an existing note the person type: values, tags, body template, folder and name, with no form. Prints the note's path
+  shelftype:apply:book  [Shelftype]: Give an existing note the book type: values, tags, body template, folder and name, with no form. Prints the note's path
     path=<path>         - The note to give the type, as a vault path (required)
     frontmatter=<overwrite|fill-empty>  - overwrite (default): given values replace the note's. fill-empty: they only fill empty keys
     body=<template|keep>  - template (default): add the type's body template if the note's body is empty. keep: leave the body alone
     location=<move|rename|keep>  - move (default): into the type's folder, named by its filename pattern. rename: name it, in place. keep: leave it where it is
     templater=<true|false>  - Run Templater tags in the body template it adds (default: true)
     open                - Open the note in Obsidian
-    values.first_name=<text>  - First name (text)
-    values.last_name=<text>  - Last name (text)
-    values.birthday=<YYYY-MM-DD>  - Birthday (date)
-    values.phone_numbers=<[{"type":"mobile|home|unknown","number":"text"},...]>  - Phone numbers (list of object)
-    values.addresses=<text,... or JSON array>  - Addresses (list of text)
-    values.company=<text>  - Company (text)
-    values.emails=<text,... or JSON array>  - Emails (list of text)
-    values.facebook=<text>  - Facebook (text)
-    values.github=<text>  - Github (text)
-    values.image=<text> - Image (text)
-    values.job_title=<text>  - Job title (text)
-    values.linkedin=<text>  - Linkedin (text)
-    values.location=<text>  - Location (text)
-    values.twitter=<text>  - Twitter (text)
-    values.circles=<note name,... or JSON array>  - Circles (list of link)
-    values.outreaches=<note name,... or JSON array>  - Outreaches (list of link)
-    values.websites=<text,... or JSON array>  - Websites (list of text)
+    values.title=<text> - Title (text)
+    values.summary=<text>  - Summary (textarea)
+    values.pages=<number>  - Pages (number)
+    values.read         - Read (boolean)
+    values.published=<YYYY-MM-DD>  - Published (date)
+    values.started=<YYYY-MM-DD HH:mm>  - Started (datetime)
+    values.format=<hardcover|paperback|ebook>  - Format (select)
+    values.sequel=<book name>  - Sequel (link to book)
+    values.genres=<text,... or JSON array>  - Genres (list of text)
+    values.series=<{"name":"text","number":"number"}>  - Series (object)
 ```
 
-### shelftype:set:person
+### shelftype:set:book
 
 ```text
-  shelftype:set:person  [Shelftype]: Set fields of an existing person note and change nothing else, unless location asks to rename it. An empty value clears a field. Prints the note's path
-    path=<path>         - The person note to change, as a vault path (required)
+  shelftype:set:book    [Shelftype]: Set fields of an existing book note and change nothing else, unless location asks to rename it. An empty value clears a field. Prints the note's path
+    path=<path>         - The book note to change, as a vault path (required)
     location=<rename|move|keep>  - Rename the note from its new fields: in place, or into its type's folder. Default: rename if its primary type has rename: auto, otherwise keep
     open                - Open the note in Obsidian
-    values.first_name=<text>  - First name (text)
-    values.last_name=<text>  - Last name (text)
-    values.birthday=<YYYY-MM-DD>  - Birthday (date)
-    values.phone_numbers=<[{"type":"mobile|home|unknown","number":"text"},...]>  - Phone numbers (list of object)
-    values.addresses=<text,... or JSON array>  - Addresses (list of text)
-    values.company=<text>  - Company (text)
-    values.emails=<text,... or JSON array>  - Emails (list of text)
-    values.facebook=<text>  - Facebook (text)
-    values.github=<text>  - Github (text)
-    values.image=<text> - Image (text)
-    values.job_title=<text>  - Job title (text)
-    values.linkedin=<text>  - Linkedin (text)
-    values.location=<text>  - Location (text)
-    values.twitter=<text>  - Twitter (text)
-    values.circles=<note name,... or JSON array>  - Circles (list of link)
-    values.outreaches=<note name,... or JSON array>  - Outreaches (list of link)
-    values.websites=<text,... or JSON array>  - Websites (list of text)
+    values.title=<text> - Title (text)
+    values.summary=<text>  - Summary (textarea)
+    values.pages=<number>  - Pages (number)
+    values.read         - Read (boolean)
+    values.published=<YYYY-MM-DD>  - Published (date)
+    values.started=<YYYY-MM-DD HH:mm>  - Started (datetime)
+    values.format=<hardcover|paperback|ebook>  - Format (select)
+    values.sequel=<book name>  - Sequel (link to book)
+    values.genres=<text,... or JSON array>  - Genres (list of text)
+    values.series=<{"name":"text","number":"number"}>  - Series (object)
 ```
