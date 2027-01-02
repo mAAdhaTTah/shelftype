@@ -155,6 +155,10 @@ export function newObjectDescription(type: TypeDef): string {
   return `Create a new ${type.label.toLowerCase()} note ${where}, with no form. ${prints}`;
 }
 
+function createCommand(type: TypeDef): string {
+  return `shelftype:new:${isCreatable(type) ? type.name : "<primary>"}`;
+}
+
 export function exampleCommand(type: TypeDef): string {
   const fields = inputFields(type).filter(
     f => !(type.periodic && f.name === "date"),
@@ -166,7 +170,8 @@ export function exampleCommand(type: TypeDef): string {
       : `${fieldFlag(f.name)}=${exampleValue(f)}`,
   );
   if (type.periodic) parts.unshift("date=2026-01-31");
-  return [`obsidian shelftype:new:${type.name}`, ...parts].join(" ");
+  if (!isCreatable(type)) parts.unshift(`with=${type.name}`);
+  return [`obsidian ${createCommand(type)}`, ...parts].join(" ");
 }
 
 export function describeTypeJson(type: TypeDef, folder: string): unknown {
@@ -212,7 +217,7 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
     form: type.form,
     actions: type.actions.map(a => ({ id: a.id, label: a.label, do: a.do })),
     create: {
-      command: `shelftype:new:${type.name}`,
+      command: createCommand(type),
       example: exampleCommand(type),
     },
     apply: { command: `shelftype:apply:${type.name}` },
@@ -230,12 +235,14 @@ export function describeTypeText(type: TypeDef, folder: string): string {
   lines.push(
     `New notes get tags: ${[...new Set([...type.tags, type.tag])].join(", ")}`,
   );
-  lines.push(`Folder: ${folder || "(vault root)"}`);
-  lines.push(
-    type.periodic
-      ? `Filename: the ${type.periodic} period of the note's date`
-      : `Filename: ${type.filename}.md (rename: ${type.rename})`,
-  );
+  if (isCreatable(type)) {
+    lines.push(`Folder: ${folder || "(vault root)"}`);
+    lines.push(
+      type.periodic
+        ? `Filename: the ${type.periodic} period of the note's date`
+        : `Filename: ${type.filename}.md (rename: ${type.rename})`,
+    );
+  }
   lines.push("");
   lines.push("Fields:");
   for (const field of type.fields) {
@@ -261,7 +268,11 @@ export function describeTypeText(type: TypeDef, folder: string): string {
     }
   }
   lines.push("");
-  lines.push("Create one:");
+  lines.push(
+    isCreatable(type)
+      ? "Create one:"
+      : "Choose a creatable primary type and include its required fields:",
+  );
   lines.push(`  ${exampleCommand(type)}`);
   lines.push(
     `Give an existing note this type: obsidian shelftype:apply:${type.name} path=<note> plus values.<name> flags.`,

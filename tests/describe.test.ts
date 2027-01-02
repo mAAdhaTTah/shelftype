@@ -174,6 +174,31 @@ describe("descriptions", () => {
     );
   });
 
+  it("shows how to add a mixin with a form to a creatable primary", () => {
+    const web = make("web", "fields: [slug]\nform: [slug]");
+    const example =
+      'obsidian shelftype:new:<primary> with=web values.slug="text"';
+    const text = describeTypeText(web, "");
+    expect(text).toContain(example);
+    expect(text).not.toContain("shelftype:new:web");
+    expect(text).not.toContain("Filename: .md");
+    expect(describeTypeJson(web, "")).toMatchObject({
+      create: { command: "shelftype:new:<primary>", example },
+      apply: { command: "shelftype:apply:web" },
+      set: { command: "shelftype:set:web" },
+    });
+  });
+
+  it.each([interaction, daily])("keeps standalone creation for $name", type => {
+    const example = exampleCommand(type);
+    expect(describeTypeText(type, type.folder)).toContain(
+      `Create one:\n  ${example}`,
+    );
+    expect(describeTypeJson(type, type.folder)).toMatchObject({
+      create: { command: `shelftype:new:${type.name}`, example },
+    });
+  });
+
   it("describes a type as JSON an agent can act on", () => {
     expect(describeTypeJson(interaction, "objects/interactions")).toMatchObject(
       {
