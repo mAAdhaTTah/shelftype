@@ -239,6 +239,7 @@ export class FieldsPanel extends Component {
     const saves = new Map<string, ReturnType<typeof debounce>>();
     const host: EditorHost = {
       app: this.host.app,
+      normalizeInput: normalizeKeeping,
       linkCandidates: field => this.host.linkCandidates(field, file),
       get sourcePath() {
         return file.path;
@@ -470,7 +471,7 @@ export class FieldsPanel extends Component {
     // Parts of the value that do not fit, such as an option that was taken
     // out of the type, are saved as they were and flagged under the field.
     const raw = row.editor.getValue();
-    const value = isEmpty(raw) ? undefined : normalizeKeeping(field, raw);
+    const value = isEmpty(raw) ? undefined : raw;
     const current = this.frontmatter(file)[field.name];
     if (JSON.stringify(current ?? null) === JSON.stringify(value ?? null)) {
       return;

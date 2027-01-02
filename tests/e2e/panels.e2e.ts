@@ -235,6 +235,34 @@ describe("Fields panel", () => {
         });
     },
   );
+  it("keeps untouched list properties and removes only the one cleared", async () => {
+    seedPerson({
+      phone_numbers: [
+        { type: "", number: "101" },
+        { type: "home", number: "" },
+        { type: "mobile", number: "303" },
+        { number: "404" },
+      ],
+    });
+    evaluate(async ({ openNote, panelOf, type }, path) => {
+      const panel = await panelOf(await openNote(path, "source"), path);
+      const numbers = panel.querySelectorAll<HTMLInputElement>(
+        '[data-field="phone_numbers"] input',
+      );
+      type(numbers[0]!, "102");
+      type(numbers[2]!, "");
+    }, formPerson);
+    await waitFor(
+      "the third number to be cleared",
+      () => frontmatter(formPerson).phone_numbers?.[2]?.number === undefined,
+    );
+    expect(frontmatter(formPerson).phone_numbers).toEqual([
+      { type: "", number: "102" },
+      { type: "home", number: "" },
+      { type: "mobile" },
+      { number: "404" },
+    ]);
+  });
   it("writes text and list fields and keeps newly filled rows visible", async () => {
     evaluate(async ({ find, type, openNote, panelOf }, PEOPLE) => {
       const view = await openNote(`${PEOPLE}/Ada Lovelace.md`, "source");

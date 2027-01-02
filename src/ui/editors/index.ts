@@ -37,7 +37,17 @@ export function createFieldEditor(
   const wrap = createSpan({
     cls: `shelftype-editor shelftype-editor-${field.type}`,
   });
-  return EDITORS[field.type](wrap, host, field, onChange, createFieldEditor);
+  const editor = EDITORS[field.type](
+    wrap,
+    host,
+    field,
+    onChange,
+    createFieldEditor,
+  );
+  const normalize = host.normalizeInput;
+  if (!normalize || field.type === "object" || field.type === "list")
+    return editor;
+  return { ...editor, getValue: () => normalize(field, editor.getValue()) };
 }
 
 export { HOVER_SOURCE } from "./types";

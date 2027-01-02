@@ -88,6 +88,7 @@ export const frontmatter = (path: string) => {
     tags: string[];
     summary?: string;
     addresses?: string[];
+    phone_numbers?: { type?: string; number?: string }[];
   };
 };
 export const body = (path: string) =>

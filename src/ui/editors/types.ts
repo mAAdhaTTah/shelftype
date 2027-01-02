@@ -11,6 +11,8 @@ import type { FieldDef } from "../../core/schema";
 
 export interface EditorHost {
   app: App;
+  /** The panel normalizes individual inputs before merging them with untouched values. */
+  normalizeInput?: (field: FieldDef, value: unknown) => unknown;
   /** Notes a link field may point at. */
   linkCandidates(field: FieldDef, currentFile?: TFile): Promise<TFile[]>;
   /** The note being edited, which links resolve from. None in a creation dialog. */
