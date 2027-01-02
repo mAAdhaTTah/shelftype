@@ -15,35 +15,37 @@ function objectEditor(
   createFieldEditor: CreateEditor,
 ): FieldEditor {
   const el = createDiv({ cls: "shelftype-object" });
+  // An untouched blank control can represent either a missing key or an empty value.
+  let record: Record<string, unknown> = {};
+  const changed = new Set<string>();
   const parts = (field.fields ?? []).map(sub => {
     const cell = el.createEl("label", { cls: "shelftype-object-field" });
     cell.createSpan({ cls: "shelftype-object-label", text: sub.label });
-    const editor = createFieldEditor(host, sub, onChange);
+    const editor = createFieldEditor(host, sub, final => {
+      changed.add(sub.name);
+      onChange(final);
+    });
     cell.appendChild(editor.el);
     return { sub, editor };
   });
-  // Keys the field does not define are not shown, but kept in the value.
-  let extra: Record<string, unknown> = {};
   return {
     el,
     getValue: () => {
-      const out: Record<string, unknown> = {};
+      const out = { ...record };
       for (const { sub, editor } of parts) {
+        if (!changed.has(sub.name)) continue;
         const v = editor.getValue();
-        if (!isEmpty(v)) out[sub.name] = v;
+        if (isEmpty(v)) delete out[sub.name];
+        else out[sub.name] = v;
       }
-      Object.assign(out, extra);
       return Object.keys(out).length > 0 ? out : undefined;
     },
     setValue: value => {
-      const record =
+      changed.clear();
+      record =
         typeof value === "object" && value !== null && !Array.isArray(value)
           ? (value as Record<string, unknown>)
           : {};
-      const names = new Set(parts.map(p => p.sub.name));
-      extra = Object.fromEntries(
-        Object.entries(record).filter(([key]) => !names.has(key)),
-      );
       for (const { sub, editor } of parts) editor.setValue(record[sub.name]);
     },
     validations: at =>
