@@ -15,6 +15,32 @@ import {
 const seedUntypedPerson = () => seedPerson({ tags: ["inbox"] });
 
 describe("Link checks", () => {
+  it("saves a picked participant once without requiring Add", () => {
+    reserve(formMeeting);
+    evaluate(async ({ openForm, type, until, find }) => {
+      const form = await openForm("shelftype:new-interaction");
+      await until(() => document.activeElement === form.input("title"));
+      type(form.input("title"), "Form meeting");
+      type(form.input("date"), "2026-12-04");
+      const input = form.input("participants");
+      type(input, "Ada Lovelace");
+      find(form.field("participants"), ".shelftype-link-add").click();
+      input.focus();
+      type(input, "Grac");
+      const option = await until(() =>
+        [...document.querySelectorAll<HTMLElement>(".suggestion-item")].find(
+          el => el.textContent === "Grace Hopper",
+        ),
+      );
+      option.click();
+      await form.save();
+    });
+    expect(frontmatter(formMeeting).participants).toEqual([
+      "[[Ada Lovelace]]",
+      "[[Grace Hopper]]",
+    ]);
+  });
+
   it("flags a participant who is not a person until they are given the type", () => {
     seedUntypedPerson();
     seedRelatedInteraction();
