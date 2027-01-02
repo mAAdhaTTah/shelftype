@@ -15,6 +15,38 @@ import {
 const seedUntypedPerson = () => seedPerson({ tags: ["inbox"] });
 
 describe("Link checks", () => {
+  it("adds a participant with Enter and leaves out an unfinished search", () => {
+    reserve(formMeeting);
+    evaluate(async ({ openForm, type, until }) => {
+      const form = await openForm("shelftype:new-interaction");
+      await until(() => document.activeElement === form.input("title"));
+      type(form.input("title"), "Form meeting");
+      type(form.input("date"), "2026-12-04");
+      const input = form.input("participants");
+      input.focus();
+      type(input, "Grac");
+      await until(
+        () =>
+          document.querySelector(".suggestion-item.is-selected")
+            ?.textContent === "Grace Hopper",
+      );
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await until(() =>
+        form.field("participants").querySelector(".shelftype-link-pill"),
+      );
+      type(input, "Ad");
+      await form.save();
+    });
+    expect(frontmatter(formMeeting).participants).toEqual(["[[Grace Hopper]]"]);
+  });
+
   it("saves a picked participant once without requiring Add", () => {
     reserve(formMeeting);
     evaluate(async ({ openForm, type, until, find }) => {

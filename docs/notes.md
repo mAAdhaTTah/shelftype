@@ -84,6 +84,10 @@ alike.
 A link field's picker suggests notes by the field's `to` and `query` keys,
 described in [Link fields](type-definitions.md#link-fields).
 
+In a list of links, choosing a suggestion adds it immediately. To add a link
+manually, type it and click **Add**. Creating the note leaves out any
+unfinished search.
+
 The creation form and fields panel filter results by the text you type and
 show up to 50 matches in query order. A saved view's limit applies before
 this search. Remove the limit to search all matching notes. In the fields
