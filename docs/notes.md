@@ -85,6 +85,11 @@ A link field suggests Markdown notes by default. Use `to` and `query` to
 narrow the notes, or `extensions` to search file paths for attachments.
 See [Link fields](type-definitions.md#link-fields).
 
+Choosing a suggestion adds the link immediately, whether the field holds one
+link or a list. To replace a single link, remove it with **×** and choose
+another. To add a link manually, type it and click **Add**. Creating a note
+leaves out unfinished searches.
+
 The creation form and fields panel filter results by the text you type and
 show up to 50 matches in query order. A saved view's limit applies before
 this search. Remove the limit to search all matching notes. In the fields

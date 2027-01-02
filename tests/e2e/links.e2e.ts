@@ -15,6 +15,64 @@ import {
 const seedUntypedPerson = () => seedPerson({ tags: ["inbox"] });
 
 describe("Link checks", () => {
+  it("adds a participant with Enter and leaves out an unfinished search", () => {
+    reserve(formMeeting);
+    evaluate(async ({ openForm, type, until }) => {
+      const form = await openForm("shelftype:new-interaction");
+      await until(() => document.activeElement === form.input("title"));
+      type(form.input("title"), "Form meeting");
+      type(form.input("date"), "2026-12-04");
+      const input = form.input("participants");
+      input.focus();
+      type(input, "Grac");
+      await until(
+        () =>
+          document.querySelector(".suggestion-item.is-selected")
+            ?.textContent === "Grace Hopper",
+      );
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await until(() =>
+        form.field("participants").querySelector(".shelftype-link-pill"),
+      );
+      type(input, "Ad");
+      await form.save();
+    });
+    expect(frontmatter(formMeeting).participants).toEqual(["[[Grace Hopper]]"]);
+  });
+
+  it("saves a picked participant once without requiring Add", () => {
+    reserve(formMeeting);
+    evaluate(async ({ openForm, type, until, find }) => {
+      const form = await openForm("shelftype:new-interaction");
+      await until(() => document.activeElement === form.input("title"));
+      type(form.input("title"), "Form meeting");
+      type(form.input("date"), "2026-12-04");
+      const input = form.input("participants");
+      type(input, "Ada Lovelace");
+      find(form.field("participants"), ".shelftype-link-add").click();
+      input.focus();
+      type(input, "Grac");
+      const option = await until(() =>
+        [...document.querySelectorAll<HTMLElement>(".suggestion-item")].find(
+          el => el.textContent === "Grace Hopper",
+        ),
+      );
+      option.click();
+      await form.save();
+    });
+    expect(frontmatter(formMeeting).participants).toEqual([
+      "[[Ada Lovelace]]",
+      "[[Grace Hopper]]",
+    ]);
+  });
+
   it("flags a participant who is not a person until they are given the type", () => {
     seedUntypedPerson();
     seedRelatedInteraction();
@@ -260,20 +318,24 @@ form: [title, related, cover, pictures]
           const options = () => [
             ...document.querySelectorAll<HTMLElement>(".suggestion-item"),
           ];
-          const option = await until(
-            () => options().find(el => el.textContent === target),
+          // Typing can replace the options opened by focus before an
+          // awaited element is clicked. Pick from the current menu.
+          const names = await until(
+            () => {
+              const items = options();
+              const option = items.find(el => el.textContent === target);
+              if (!option) return;
+              const names = items.map(el => el.textContent);
+              option.click();
+              return names;
+            },
             4000,
             "suggestion " + target,
           );
-          const names = options().map(el => el.textContent);
-          option.click();
           const hasTarget = () =>
             [...row.querySelectorAll(".shelftype-link-pill a")].some(
               link => link.getAttribute("data-href") === target,
             );
-          // A list can commit the pick immediately. Confirm a pending pick.
-          await until(() => hasTarget() || input.value === target);
-          if (!hasTarget()) find(row, ".shelftype-link-add").click();
           await until(hasTarget, 4000, "link pill for " + target);
           return names.sort();
         };
@@ -291,6 +353,19 @@ form: [title, related, cover, pictures]
         );
         await openNote("Portrait.md", "source");
         const panel = await panelOf(await openNote(path, "source"), path);
+        const cover = find(panel, '[data-field="cover"]');
+        const originalCover = find(
+          cover,
+          ".shelftype-link-pill a",
+        ).getAttribute("data-href");
+        find(cover, ".shelftype-link-remove").click();
+        await until(() => document.activeElement === find(cover, "input"));
+        await pick(cover, second);
+        await until(
+          () =>
+            app.metadataCache.getFileCache(note(path))?.frontmatter?.cover ===
+            `[[${second}]]`,
+        );
         const row = find(panel, '[data-field="pictures"]');
         const existing = find(row, ".shelftype-link-pill a").getAttribute(
           "data-href",
@@ -307,7 +382,7 @@ form: [title, related, cover, pictures]
         type(find<HTMLInputElement>(row, "input"), "Portrait.pdf");
         find(row, ".shelftype-link-add").click();
         await until(() => pictures()?.length === 3);
-        return { notes, suggestions, resolved };
+        return { notes, suggestions, originalCover, resolved };
       },
       path,
       first,
@@ -316,11 +391,12 @@ form: [title, related, cover, pictures]
     expect(result).toEqual({
       notes: ["Portrait"],
       suggestions: [first, second].sort(),
+      originalCover: first,
       resolved: second,
     });
     expect(frontmatter(path)).toMatchObject({
       related: "[[Portrait]]",
-      cover: `[[${first}]]`,
+      cover: `[[${second}]]`,
       pictures: [`[[${second}]]`, `[[${first}]]`, "[[Portrait.pdf]]"],
     });
   });

@@ -71,12 +71,11 @@ class NoteSuggest extends AbstractInputSuggest<TFile> {
   selectSuggestion(file: TFile): void {
     this.setValue(this.target(file));
     this.picked();
-    this.close();
   }
 }
 
 /**
- * Links are found in a search box and added with a button. Each added link
+ * Choosing a suggestion adds it immediately. Typed links use Add or Enter. Each link
  * shows as a clickable pill with an X that removes it. A single link field
  * holds one pill, and hides the search box while it is filled. A link
  * Shelftype computes (`relation`) is only shown, to follow.
@@ -188,13 +187,12 @@ export function linkEditor(
     if (multiple) input.focus();
   };
 
-  // Picking a suggestion only fills the box: Add (or Enter) commits it.
   const suggest = new NoteSuggest(
     app,
     input,
     () => host.linkCandidates(item),
     item,
-    () => syncControls(),
+    add,
   );
   input.addEventListener("input", syncControls);
   input.addEventListener("keydown", event => {
