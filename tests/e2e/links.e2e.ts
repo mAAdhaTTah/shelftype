@@ -318,20 +318,24 @@ form: [title, related, cover, pictures]
           const options = () => [
             ...document.querySelectorAll<HTMLElement>(".suggestion-item"),
           ];
-          const option = await until(
-            () => options().find(el => el.textContent === target),
+          // Typing can replace the options opened by focus before an
+          // awaited element is clicked. Pick from the current menu.
+          const names = await until(
+            () => {
+              const items = options();
+              const option = items.find(el => el.textContent === target);
+              if (!option) return;
+              const names = items.map(el => el.textContent);
+              option.click();
+              return names;
+            },
             4000,
             "suggestion " + target,
           );
-          const names = options().map(el => el.textContent);
-          option.click();
           const hasTarget = () =>
             [...row.querySelectorAll(".shelftype-link-pill a")].some(
               link => link.getAttribute("data-href") === target,
             );
-          // A list can commit the pick immediately. Confirm a pending pick.
-          await until(() => hasTarget() || input.value === target);
-          if (!hasTarget()) find(row, ".shelftype-link-add").click();
           await until(hasTarget, 4000, "link pill for " + target);
           return names.sort();
         };
@@ -349,6 +353,19 @@ form: [title, related, cover, pictures]
         );
         await openNote("Portrait.md", "source");
         const panel = await panelOf(await openNote(path, "source"), path);
+        const cover = find(panel, '[data-field="cover"]');
+        const originalCover = find(
+          cover,
+          ".shelftype-link-pill a",
+        ).getAttribute("data-href");
+        find(cover, ".shelftype-link-remove").click();
+        await until(() => document.activeElement === find(cover, "input"));
+        await pick(cover, second);
+        await until(
+          () =>
+            app.metadataCache.getFileCache(note(path))?.frontmatter?.cover ===
+            `[[${second}]]`,
+        );
         const row = find(panel, '[data-field="pictures"]');
         const existing = find(row, ".shelftype-link-pill a").getAttribute(
           "data-href",
@@ -365,7 +382,7 @@ form: [title, related, cover, pictures]
         type(find<HTMLInputElement>(row, "input"), "Portrait.pdf");
         find(row, ".shelftype-link-add").click();
         await until(() => pictures()?.length === 3);
-        return { notes, suggestions, resolved };
+        return { notes, suggestions, originalCover, resolved };
       },
       path,
       first,
@@ -374,11 +391,12 @@ form: [title, related, cover, pictures]
     expect(result).toEqual({
       notes: ["Portrait"],
       suggestions: [first, second].sort(),
+      originalCover: first,
       resolved: second,
     });
     expect(frontmatter(path)).toMatchObject({
       related: "[[Portrait]]",
-      cover: `[[${first}]]`,
+      cover: `[[${second}]]`,
       pictures: [`[[${second}]]`, `[[${first}]]`, "[[Portrait.pdf]]"],
     });
   });
