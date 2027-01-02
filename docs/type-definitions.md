@@ -104,7 +104,7 @@ Each entry in `fields` is a mapping, or just a name for a plain text field.
 | ---------- | ------------------------ | ------------------------------------------------------- |
 | `text`     | string                   |                                                         |
 | `textarea` | string, may span lines   |                                                         |
-| `number`   | number                   |                                                         |
+| `number`   | number                   | `min`, `max`, `step`                                    |
 | `boolean`  | `true` or `false`        |                                                         |
 | `date`     | `YYYY-MM-DD`             |                                                         |
 | `datetime` | `YYYY-MM-DD HH:mm`       |                                                         |
@@ -119,6 +119,33 @@ Each entry in `fields` is a mapping, or just a name for a plain text field.
 A new note's frontmatter has its keys in field order. `tags` comes first
 unless a field of type `tags` says where it goes. Fields with no value are
 left out.
+
+### Number fields
+
+Use any combination of `min`, `max` and `step` to limit a number. For example,
+this field accepts the integers 1 through 5.
+
+```yaml
+fields:
+  - name: rank
+    type: number
+    min: 1
+    max: 5
+    step: 1
+```
+
+Both bounds are inclusive. Steps start at `min`, or at zero when there is
+no minimum. With `min: 0.5` and `step: 1`, the choices are 0.5, 1.5, 2.5 and
+so on. A maximum must also fall on a step to be a valid choice. Without
+`step`, any number within the bounds is allowed, including fractions.
+
+Write finite numbers without quotes. A step must be positive. Shelftype
+reports and ignores invalid keys, including these keys on other field types.
+If `min` exceeds `max`, it ignores both bounds.
+
+The creation form, fields panel, CLI and API check new values. After adding
+constraints, run `obsidian shelftype:check-notes` to find existing violations.
+Checking leaves the notes unchanged.
 
 ### Link fields
 
