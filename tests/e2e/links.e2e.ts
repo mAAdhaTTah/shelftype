@@ -267,8 +267,14 @@ form: [title, related, cover, pictures]
           );
           const names = options().map(el => el.textContent);
           option.click();
-          await until(() => input.value === target);
-          find(row, ".shelftype-link-add").click();
+          const hasTarget = () =>
+            [...row.querySelectorAll(".shelftype-link-pill a")].some(
+              link => link.getAttribute("data-href") === target,
+            );
+          // A list can commit the pick immediately. Confirm a pending pick.
+          await until(() => hasTarget() || input.value === target);
+          if (!hasTarget()) find(row, ".shelftype-link-add").click();
+          await until(hasTarget, 4000, "link pill for " + target);
           return names.sort();
         };
         const form = await openForm("shelftype:new-album");
@@ -313,6 +319,7 @@ form: [title, related, cover, pictures]
       resolved: second,
     });
     expect(frontmatter(path)).toMatchObject({
+      related: "[[Portrait]]",
       cover: `[[${first}]]`,
       pictures: [`[[${second}]]`, `[[${first}]]`, "[[Portrait.pdf]]"],
     });
