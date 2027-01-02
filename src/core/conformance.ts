@@ -34,7 +34,6 @@ export interface ValueProblem extends FieldProblem {
 export function valueProblems(
   fields: FieldDef[],
   values: Record<string, unknown>,
-  handledByEditor?: (field: FieldDef, value: unknown) => boolean,
 ): ValueProblem[] {
   const out: ValueProblem[] = [];
   for (const field of fields) {
@@ -55,7 +54,7 @@ export function valueProblems(
       }
       continue;
     }
-    out.push(...check(field, value, field.name, field.name, handledByEditor));
+    out.push(...check(field, value, field.name, field.name));
   }
   return out;
 }
@@ -65,9 +64,7 @@ function check(
   value: unknown,
   top: string,
   at: string,
-  handledByEditor?: (field: FieldDef, value: unknown) => boolean,
 ): ValueProblem[] {
-  if (handledByEditor?.(field, value)) return [];
   const problem = (found: {
     kind: ValueProblemKind;
     problem: string;
@@ -81,9 +78,7 @@ function check(
     // The parts the field defines first, then the keys it does not.
     return [
       ...parts.flatMap(p =>
-        p.field && !isEmpty(p.value)
-          ? check(p.field, p.value, top, p.at, handledByEditor)
-          : [],
+        p.field && !isEmpty(p.value) ? check(p.field, p.value, top, p.at) : [],
       ),
       ...parts
         .filter(p => !p.field)

@@ -26,6 +26,8 @@ export const HOVER_SOURCE = "shelftype";
 
 export interface FieldEditor {
   el: HTMLElement;
+  /** Inputs that check their own shape, at the same paths as valueProblems. */
+  validations?(at: string): { at: string; invalidEdit: boolean }[];
   getValue(): unknown;
   setValue(value: unknown): void;
   /** True while the user is in the middle of editing. */

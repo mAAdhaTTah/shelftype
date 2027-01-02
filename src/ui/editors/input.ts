@@ -1,3 +1,4 @@
+import { fieldProblem, problemContainer } from "../fieldProblem";
 import { valueToText } from "../../core/template";
 import { isEmpty } from "../../core/values";
 import type { FieldEditor, OnChange } from "./types";
@@ -14,28 +15,64 @@ export function inputEditor(
   read: (raw: string) => unknown,
   write: (value: unknown) => string,
   onChange: OnChange,
-  /** Called with the text about to be shown, before it is. */
-  prepare?: (next: string) => void,
+  {
+    prepare,
+    validate,
+  }: {
+    /** Called with the text about to be shown, before it is. */
+    prepare?: (next: string) => void;
+    /** Return the inline message for the current input, if invalid. */
+    validate?: () => string | undefined;
+  } = {},
 ): FieldEditor {
   let kept: unknown;
-  input.addEventListener("input", () => {
+  let invalidEdit = false;
+  const problems = validate && problemContainer(parent);
+  function check(show: boolean) {
+    if (!validate || !problems) return;
+    const message = validate() ?? "";
+    input.setCustomValidity(message);
+    const text = show || problems.hasChildNodes() ? message : "";
+    if (text === problems.textContent) return;
+    problems.empty();
+    if (text) {
+      input.setAttribute("aria-invalid", "true");
+      fieldProblem(problems, "shape", text);
+    } else input.removeAttribute("aria-invalid");
+  }
+  if (problems) {
+    problems.id = crypto.randomUUID();
+    input.setAttribute("aria-describedby", problems.id);
+    input.addEventListener("invalid", event => {
+      event.preventDefault();
+      check(true);
+      if (input.form?.querySelector(":invalid") === input) input.focus();
+    });
+    input.addEventListener("blur", () => check(true));
+  }
+  function changed(final: boolean) {
     kept = undefined;
-    onChange(false);
-  });
-  input.addEventListener("change", () => {
-    kept = undefined;
-    onChange(true);
-  });
+    check(final);
+    invalidEdit = input.validity.customError;
+    onChange(final);
+  }
+  input.addEventListener("input", () => changed(false));
+  input.addEventListener("change", () => changed(true));
   return {
     el: parent,
+    // A saved value the input cannot represent still needs the row warning.
+    validations: at =>
+      validate && kept === undefined ? [{ at, invalidEdit }] : [],
     getValue: () => (kept === undefined ? read(input.value) : kept),
     setValue: value => {
       const next = write(value);
       prepare?.(next);
       if (input.value !== next) input.value = next;
       kept = !isEmpty(value) && isEmpty(read(input.value)) ? value : undefined;
+      invalidEdit = false;
+      check(true);
     },
-    isBusy: () => input.doc.activeElement === input,
+    isBusy: () => invalidEdit || input.doc.activeElement === input,
     focus: () => input.focus(),
   };
 }

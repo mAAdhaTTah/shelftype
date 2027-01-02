@@ -285,16 +285,7 @@ export class ObjectService {
    * value of another shape, an unknown key in an object.
    */
   noteValueProblems(file: TFile, frontmatter: Values): ValueProblem[] {
-    // The number editor shows range and step errors beside the input.
-    // Keep reporting malformed values that the input cannot display.
-    return valueProblems(
-      this.fieldsOf(file),
-      frontmatter,
-      (field, value) =>
-        field.type === "number" &&
-        (typeof value === "number" || typeof value === "string") &&
-        Number.isFinite(Number(value)),
-    );
+    return valueProblems(this.fieldsOf(file), frontmatter);
   }
 
   /**

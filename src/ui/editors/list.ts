@@ -63,6 +63,10 @@ function listEditor(
       rows = [];
       for (const v of next) addRow(v);
     },
+    validations: at =>
+      rows.flatMap(
+        (editor, i) => editor.validations?.(`${at}[${i + 1}]`) ?? [],
+      ),
     isBusy: () => rows.some(r => r.isBusy()),
     focus: () => (rows[0] ?? { focus: () => add.focus() }).focus(),
   };

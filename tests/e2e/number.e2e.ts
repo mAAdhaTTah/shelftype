@@ -26,7 +26,16 @@ describe("Number fields", () => {
       original
         .replace(
           "fields:\n",
-          "fields:\n  - { name: rank, type: number, min: 1, max: 5, step: 1 }\n",
+          `fields:
+  - { name: rank, type: number, min: 1, max: 5, step: 1 }
+  - name: ratings
+    type: list
+    of:
+      type: object
+      fields:
+        - { name: score, type: number, max: 5 }
+        - name: label
+`,
         )
         .replace("form:\n", "form:\n  - rank\n"),
       true,
@@ -128,6 +137,55 @@ describe("Number fields", () => {
       "the corrected rank",
       () => frontmatter(formPerson).rank === 1,
     );
+  });
+
+  it("replaces only the edited score warning and keeps its sibling's saved value", async () => {
+    seedPerson({
+      ratings: [
+        { score: 7, label: "First" },
+        { score: "unknown", label: "Second" },
+      ],
+    });
+    const result = evaluate(async ({ openNote, panelOf, find, type }, path) => {
+      const panel = await panelOf(await openNote(path, "source"), path);
+      const ratings = find(panel, '[data-field="ratings"]');
+      const messages = () =>
+        Array.from(
+          ratings.querySelectorAll(".shelftype-field-problem"),
+          el => el.textContent,
+        );
+      const before = messages();
+      const score = find<HTMLInputElement>(ratings, 'input[type="number"]');
+      type(score, "4");
+      return { before, after: messages() };
+    }, formPerson);
+    expect(result.before).toHaveLength(2);
+    expect(result.before[0]).toBe("Enter a number at most 5.");
+    expect(result.before[1]).toContain('"unknown" is not a number');
+    expect(result.after).toEqual([result.before[1]]);
+    const saved = await waitFor("the first score to be saved", () => {
+      const ratings = frontmatter(formPerson).ratings as { score: unknown }[];
+      return ratings[0]?.score === 4 ? ratings : undefined;
+    });
+    expect(saved[1]?.score).toBe("unknown");
+  });
+
+  it("replaces a saved value the input cannot display with the draft error", () => {
+    seedPerson({ rank: "unknown" });
+    const messages = evaluate(
+      async ({ openNote, panelOf, find, type }, path) => {
+        const panel = await panelOf(await openNote(path, "source"), path);
+        const row = find(panel, '[data-field="rank"]');
+        type(find<HTMLInputElement>(row, "input"), "8");
+        return Array.from(
+          row.querySelectorAll(".shelftype-field-problem"),
+          el => el.textContent,
+        );
+      },
+      formPerson,
+    );
+    expect(messages).toEqual(["Enter a number between 1 and 5."]);
+    expect(frontmatter(formPerson).rank).toBe("unknown");
   });
 
   it("rejects CLI and API writes without changing the note", () => {

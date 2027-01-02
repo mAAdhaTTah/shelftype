@@ -24,5 +24,7 @@ export const selectField: EditorFactory = (wrap, _host, field, onChange) => {
       attr: { "data-stale": "" },
     });
   };
-  return inputEditor(wrap, input, emptyToUndefined, asText, onChange, prepare);
+  return inputEditor(wrap, input, emptyToUndefined, asText, onChange, {
+    prepare,
+  });
 };

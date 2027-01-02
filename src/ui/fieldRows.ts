@@ -2,7 +2,7 @@
  * The one form Shelftype has: a labelled row per field. The creation dialog
  * and the fields panel on a note are both made of these rows.
  */
-import { fieldProblem } from "./fieldProblem";
+import { fieldProblem, problemContainer } from "./fieldProblem";
 import type { FieldProblem } from "../core/conformance";
 import type { FieldDef } from "../core/schema";
 import {
@@ -17,6 +17,8 @@ export interface FieldRow {
   editor: FieldEditor;
   /** Where problems with the field's value are listed, under the editor. */
   problems: HTMLElement;
+  /** Reconcile saved warnings even when an invalid draft prevents a write. */
+  refreshProblems?: () => void;
 }
 
 const STACKED = new Set(["list", "object", "textarea"]);
@@ -41,15 +43,13 @@ export function buildFieldRows(
       text: field.required ? `${field.label} *` : field.label,
     });
     if (field.description) label.setAttr("aria-label", field.description);
-    const editor = createFieldEditor(host, field, final =>
-      changed(field, final),
-    );
+    const editor = createFieldEditor(host, field, final => {
+      rows.get(field.name)?.refreshProblems?.();
+      changed(field, final);
+    });
     const control = el.createDiv({ cls: "shelftype-field-control" });
     control.appendChild(editor.el);
-    const problems = control.createDiv({
-      cls: "shelftype-field-problems",
-      attr: { role: "status" },
-    });
+    const problems = problemContainer(control);
     rows.set(field.name, { field, el, editor, problems });
   }
   return rows;
@@ -70,6 +70,26 @@ export interface ProblemButton {
  * fixes it, shown in place of the fix.
  */
 export function showRowProblems(
+  row: FieldRow,
+  problems: FieldProblem[],
+  button?: (problem: FieldProblem) => ProblemButton | undefined,
+): void {
+  // The input shows its current error, which can differ from the saved
+  // value. Keep sibling problems and advisory warnings on the row.
+  const refresh = () => {
+    const inputs = row.editor.validations?.(row.field.name) ?? [];
+    const visible = problems.filter(
+      p => p.kind !== "shape" || !inputs.some(input => input.at === p.at),
+    );
+    renderProblems(row, visible, button);
+  };
+  row.refreshProblems = problems.some(p => p.kind === "shape")
+    ? refresh
+    : undefined;
+  refresh();
+}
+
+function renderProblems(
   row: FieldRow,
   problems: FieldProblem[],
   button?: (problem: FieldProblem) => ProblemButton | undefined,
