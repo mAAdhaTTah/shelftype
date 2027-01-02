@@ -13,6 +13,8 @@ A note's values are checked against the fields its types define now:
   the note was made.
 - **A value that is not an option.** A select value taken out of `options`,
   or written as the option's label. The fix names the nearest option.
+- **A number outside its limits.** A value below `min`, above `max`, or
+  between the steps allowed by [the field](type-definitions.md#number-fields).
 - **A value of another kind.** Text in a number field, a date written
   another way, a single value where a list belongs.
 - **An unknown key in an object.** A key that is not one of the object

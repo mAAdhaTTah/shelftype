@@ -81,6 +81,9 @@ export interface FieldDef {
   required: boolean;
   /** Initial value. Strings may hold placeholders such as `{{date}}`. */
   default?: unknown;
+  min?: number;
+  max?: number;
+  step?: number;
   /** `select`: the allowed values. */
   options?: SelectOption[];
   /** `link`: the type the link points at. */
@@ -252,6 +255,9 @@ const FIELD_KEYS = [
   "description",
   "required",
   "default",
+  "min",
+  "max",
+  "step",
   "options",
   "to",
   "query",
@@ -578,6 +584,45 @@ function parseField(
   if (description !== undefined) field.description = description;
   if (raw.default !== undefined && raw.default !== null) {
     field.default = raw.default;
+  }
+  for (const key of ["min", "max", "step"] as const) {
+    const value = raw[key];
+    if (value === undefined) continue;
+    if (type !== "number") {
+      report(
+        ctx,
+        `Only number fields support "${key}".`,
+        `Remove "${key}" or use "type: number".`,
+        key,
+      );
+    } else if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      (key === "step" && value <= 0)
+    ) {
+      report(
+        ctx,
+        `Invalid "${key}" is ignored.`,
+        `Use ${key === "step" ? "a positive" : "a"} finite number without quotes.`,
+        key,
+      );
+    } else {
+      field[key] = value;
+    }
+  }
+  if (
+    field.min !== undefined &&
+    field.max !== undefined &&
+    field.min > field.max
+  ) {
+    report(
+      ctx,
+      '"min" exceeds "max", so both bounds are ignored.',
+      'Set "min" to a number at or below "max".',
+      "max",
+    );
+    delete field.min;
+    delete field.max;
   }
   if (type === "select") field.options = parseOptions(raw.options, ctx);
   if (raw.query !== undefined) {
