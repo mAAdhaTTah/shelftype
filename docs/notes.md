@@ -81,8 +81,9 @@ alike.
 
 ## Link suggestions
 
-A link field's picker suggests notes by the field's `to` and `query` keys,
-described in [Link fields](type-definitions.md#link-fields).
+A link field suggests Markdown notes by default. Use `to` and `query` to
+narrow the notes, or `extensions` to search file paths for attachments.
+See [Link fields](type-definitions.md#link-fields).
 
 The creation form and fields panel filter results by the text you type and
 show up to 50 matches in query order. A saved view's limit applies before

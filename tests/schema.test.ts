@@ -412,3 +412,43 @@ fields:
     expect(type?.fields[0]?.query).toBeNull();
   });
 });
+
+describe("link extensions", () => {
+  const definition = (field: string) =>
+    parseTypeDefinition(
+      `---\nfields:\n  - name: pictures\n    ${field}\n---`,
+      "example",
+      parse,
+    );
+
+  it("normalizes dots and case on list items", () => {
+    const { type, problems } = definition(
+      "type: list\n    of: {type: link, extensions: [.PNG, jpeg, WebP]}",
+    );
+    expect(problems).toEqual([]);
+    expect(type?.fields[0]?.of?.extensions).toEqual(["png", "jpeg", "webp"]);
+  });
+
+  it.each([
+    "png",
+    "[]",
+    "[png, 1]",
+    "['*.jpg']",
+    "[png]\n    to: person",
+    "[png]\n    query: {filters: true}",
+    "[png]\n    relation: previous",
+  ])("disables suggestions for %s", value => {
+    const { type, problems } = definition(
+      `type: link\n    extensions: ${value}`,
+    );
+    expect(problems[0]?.problem).toContain("Suggestions are disabled");
+    expect(type?.fields[0]?.extensions).toEqual([]);
+  });
+
+  it("reports extensions placed on the list itself", () => {
+    const { problems } = definition(
+      "type: list\n    of: link\n    extensions: [png]",
+    );
+    expect(problems[0]?.problem).toContain("Only link fields");
+  });
+});
