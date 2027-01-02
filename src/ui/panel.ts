@@ -253,9 +253,7 @@ export class FieldsPanel extends Component {
       // Only edited inputs are marked. Keep existing violations when a
       // sibling changes, but cancel pending saves during an invalid edit.
       const editor = rows.get(field.name)?.editor;
-      if (
-        editor?.el.querySelector('input[type="number"][aria-invalid="true"]')
-      ) {
+      if (editor?.el.querySelector("input[data-invalid-edit]")) {
         save.cancel();
         return;
       }

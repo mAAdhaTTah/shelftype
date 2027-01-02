@@ -28,7 +28,7 @@ describe("Number fields", () => {
       expect(() => normalizeValue(rank, n)).toThrow(/rank: expected/);
       const [problem] = valueProblems([rank], { rank: n });
       expect(problem?.field).toBe("rank");
-      expect(problem?.problem).toMatch(/at least|steps of|at most/);
+      expect(problem?.problem).toMatch(/between 1 and 5/);
     }
   });
   it("aligns decimals to min or zero without rounding off-step values", () => {

@@ -40,19 +40,38 @@ describe("Number fields", () => {
       type(form.input("first_name"), "Form");
       type(form.input("last_name"), "Person");
       const input = form.input("rank");
-      type(input, "2.5");
-      // Browser validation runs before the form's submit event.
-      let error = "";
-      input.addEventListener("invalid", () => {
-        error = input.validationMessage;
+      const warning = () =>
+        form.field("rank").querySelector(".shelftype-field-problem")
+          ?.textContent;
+      form.input("last_name").focus();
+      input.value = "2.5";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const typing = warning();
+      let prevented = false;
+      input.addEventListener("invalid", event => {
+        prevented = event.defaultPrevented;
       });
       find(form.modal, ".shelftype-form-submit").click();
+      const error = warning();
+      const focused = document.activeElement === input;
       type(input, "5");
+      const corrected = warning();
       await form.save();
-      return { error, limits: [input.min, input.max, input.step] };
+      return {
+        prevented,
+        typing,
+        error,
+        focused,
+        corrected,
+        limits: [input.min, input.max, input.step],
+      };
     });
     expect(result.limits).toEqual(["1", "5", "1"]);
-    expect(result.error).toContain("steps of 1 from 1");
+    expect(result.prevented).toBe(true);
+    expect(result.typing).toBeUndefined();
+    expect(result.focused).toBe(true);
+    expect(result.error).toBe("Enter a whole number between 1 and 5.");
+    expect(result.corrected).toBeUndefined();
     expect(frontmatter(formPerson).rank).toBe(5);
   });
 
@@ -60,7 +79,7 @@ describe("Number fields", () => {
     seedPerson({ rank: 7 });
     const before = read(formPerson);
     expect(ob("shelftype:check-notes", "type=person")).toContain(
-      "7 is not a number at most 5",
+      "7 is not a number between 1 and 5",
     );
     expect(read(formPerson)).toBe(before);
     const warning = evaluate(
@@ -70,17 +89,32 @@ describe("Number fields", () => {
           panel,
           '[data-field="rank"] input',
         );
-        type(input, "0");
-        const warning = input.validationMessage;
+        const messages = () =>
+          Array.from(
+            panel.querySelectorAll(
+              '[data-field="rank"] .shelftype-field-problem',
+            ),
+            el => el.textContent,
+          );
+        const saved = messages();
+        input.focus();
+        input.value = "2.5";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.blur();
+        const warning = messages();
         type(
           find<HTMLInputElement>(panel, '[data-field="first_name"] input'),
           "Edited",
         );
-        return warning;
+        return { saved, warning };
       },
       formPerson,
     );
-    expect(warning).toContain("at least 1");
+    const message = ["Enter a number between 1 and 5."];
+    expect(warning).toEqual({
+      saved: message,
+      warning: ["Enter a whole number between 1 and 5."],
+    });
     await waitFor(
       "the other edit",
       () => frontmatter(formPerson).first_name === "Edited",
@@ -101,7 +135,7 @@ describe("Number fields", () => {
     const before = read(formPerson);
     expect(
       ob("shelftype:set:person", `path=${formPerson}`, "values.rank=6"),
-    ).toContain("rank: expected a number at most 5");
+    ).toContain("rank: expected a number between 1 and 5");
     expect(
       evaluate(async ({ app }, path) => {
         try {
@@ -112,7 +146,7 @@ describe("Number fields", () => {
           return String(error);
         }
       }, formPerson),
-    ).toContain("steps of 1 from 1");
+    ).toContain("a whole number between 1 and 5");
     expect(read(formPerson)).toBe(before);
   });
 });

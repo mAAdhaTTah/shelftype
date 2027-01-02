@@ -2,6 +2,7 @@
  * The one form Shelftype has: a labelled row per field. The creation dialog
  * and the fields panel on a note are both made of these rows.
  */
+import { fieldProblem } from "./fieldProblem";
 import type { FieldProblem } from "../core/conformance";
 import type { FieldDef } from "../core/schema";
 import {
@@ -79,11 +80,7 @@ export function showRowProblems(
   row.problems.empty();
   row.el.toggleClass("shelftype-has-problem", problems.length > 0);
   for (const problem of problems) {
-    const line = row.problems.createDiv({
-      cls: "shelftype-field-problem",
-      attr: { "data-kind": problem.kind },
-    });
-    line.createSpan({ cls: "shelftype-problem-text", text: problem.problem });
+    const line = fieldProblem(row.problems, problem.kind, problem.problem);
     line.appendText(" ");
     // A button is the fix, in place of the words.
     const action = button?.(problem);

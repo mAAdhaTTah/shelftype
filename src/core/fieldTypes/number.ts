@@ -26,9 +26,15 @@ export function numberExpectation(
   n: number,
 ): string | undefined {
   if (!Number.isFinite(n)) return "a number";
+  const range =
+    min !== undefined && max !== undefined ? ` between ${min} and ${max}` : "";
+  if (min !== undefined && max !== undefined && (n < min || n > max))
+    return `a number${range}`;
   if (min !== undefined && n < min) return `a number at least ${min}`;
   if (max !== undefined && n > max) return `a number at most ${max}`;
   if (step !== undefined && !stepPosition(n, min ?? 0, step).aligned) {
+    if (step === 1 && Number.isInteger(min ?? 0))
+      return `a whole number${range}`;
     return `a number in steps of ${step} from ${min ?? 0}`;
   }
 }
@@ -48,7 +54,7 @@ export const number: LeafBehavior = {
     return {
       kind: "shape",
       problem: `${shown(value)} is not ${reason}.`,
-      fix: `Set it again in the fields panel, or write it as ${numberHint(field)}.`,
+      fix: `Enter ${reason}.`,
     };
   },
   example({ min, max, step }) {
