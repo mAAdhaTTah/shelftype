@@ -195,6 +195,12 @@ export default class ShelftypePlugin extends Plugin {
     this.host = {
       app: this.app,
       linkCandidates: async (field, currentFile) => {
+        const { extensions } = field;
+        if (extensions) {
+          return this.app.vault
+            .getFiles()
+            .filter(file => extensions.includes(file.extension.toLowerCase()));
+        }
         const target = field.to ? this.registry.get(field.to) : undefined;
         if (field.query !== undefined) {
           if (!field.query || (field.to && !target)) return [];

@@ -90,6 +90,8 @@ export interface FieldDef {
   to?: string;
   /** null disables suggestions when a query was supplied but invalid. */
   query?: LinkQuery | null;
+  /** File extensions to suggest. An invalid filter leaves no candidates. */
+  extensions?: string[];
   /** `link` on a periodic type: computed from the note's period. */
   relation?: Relation;
   /** `list`: what each item is. */
@@ -261,6 +263,7 @@ const FIELD_KEYS = [
   "options",
   "to",
   "query",
+  "extensions",
   "relation",
   "of",
   "fields",
@@ -625,6 +628,48 @@ function parseField(
     delete field.max;
   }
   if (type === "select") field.options = parseOptions(raw.options, ctx);
+  if (raw.extensions !== undefined) {
+    const extensions = raw.extensions;
+    if (type !== "link") {
+      report(
+        ctx,
+        'Only link fields support "extensions".',
+        'For a list, put "extensions" under "of" alongside "type: link".',
+        "extensions",
+      );
+    } else if (
+      raw.to !== undefined ||
+      raw.query !== undefined ||
+      raw.relation !== undefined
+    ) {
+      field.extensions = [];
+      report(
+        ctx,
+        "Conflicting link settings. Suggestions are disabled.",
+        'Use "extensions" without "to", "query" or "relation".',
+        "extensions",
+      );
+    } else if (
+      Array.isArray(extensions) &&
+      extensions.length &&
+      extensions.every(
+        (ext): ext is string =>
+          typeof ext === "string" && /^\.?[a-z0-9]+$/i.test(ext),
+      )
+    ) {
+      field.extensions = extensions.map(ext =>
+        ext.replace(/^\./, "").toLowerCase(),
+      );
+    } else {
+      field.extensions = [];
+      report(
+        ctx,
+        "Invalid file extensions. Suggestions are disabled.",
+        'Use a nonempty list such as "extensions: [png, jpg, webp]".',
+        "extensions",
+      );
+    }
+  }
   if (raw.query !== undefined) {
     if (type !== "link") {
       report(

@@ -100,19 +100,19 @@ Each entry in `fields` is a mapping, or just a name for a plain text field.
 | `required`    | The form and the CLI refuse to create without it.        |
 | `default`     | Value when none is given. A string may use placeholders. |
 
-| Type       | Stored as                | Extra keys                                              |
-| ---------- | ------------------------ | ------------------------------------------------------- |
-| `text`     | string                   |                                                         |
-| `textarea` | string, may span lines   |                                                         |
-| `number`   | number                   | `min`, `max`, `step`                                    |
-| `boolean`  | `true` or `false`        |                                                         |
-| `date`     | `YYYY-MM-DD`             |                                                         |
-| `datetime` | `YYYY-MM-DD HH:mm`       |                                                         |
-| `select`   | one of the option values | `options`: a list of values, or a mapping value → label |
-| `link`     | `"[[Note name]]"`        | `to`, `query` and `relation`. See [Link fields]         |
-| `list`     | YAML list                | `of`: a type name or a field mapping. Defaults to text  |
-| `object`   | YAML mapping             | `fields`: the keys, as field definitions                |
-| `tags`     | (not a field)            | Marks where `tags` sits among the keys                  |
+| Type       | Stored as                | Extra keys                                                 |
+| ---------- | ------------------------ | ---------------------------------------------------------- |
+| `text`     | string                   |                                                            |
+| `textarea` | string, may span lines   |                                                            |
+| `number`   | number                   | `min`, `max`, `step`                                       |
+| `boolean`  | `true` or `false`        |                                                            |
+| `date`     | `YYYY-MM-DD`             |                                                            |
+| `datetime` | `YYYY-MM-DD HH:mm`       |                                                            |
+| `select`   | one of the option values | `options`: a list of values, or a mapping value → label    |
+| `link`     | `"[[Note name]]"`        | `to`, `query`, `extensions`, `relation`. See [Link fields] |
+| `list`     | YAML list                | `of`: a type name or a field mapping. Defaults to text     |
+| `object`   | YAML mapping             | `fields`: the keys, as field definitions                   |
+| `tags`     | (not a field)            | Marks where `tags` sits among the keys                     |
 
 [Link fields]: #link-fields
 
@@ -154,6 +154,28 @@ suggests notes with the registered person type's tag, including a custom
 tag, and a link to a note of another type is flagged. A bare link suggests
 all Markdown files. For compatibility, an unknown `to` alone also suggests
 all Markdown files and produces a definition warning.
+
+Use `extensions` to suggest files by extension. Put it on the link itself,
+under `of` for a list.
+
+```yaml
+fields:
+  - name: portrait
+    type: link
+    extensions: [png, jpg, jpeg, webp]
+  - name: pictures
+    type: list
+    of:
+      type: link
+      extensions: [png, jpg, jpeg, webp]
+```
+
+Supply a nonempty list of extensions. Matching ignores case and accepts a
+leading dot. The picker searches and inserts vault paths, so two files named
+`Photo.png` in different folders stay distinct. For example, choosing
+`Photos/Photo.png` saves `[[Photos/Photo.png]]`. You can still enter any link
+by hand. The filter never changes existing links. Combining `extensions` with
+`to`, `query` or `relation` produces a warning and disables suggestions.
 
 Use `query` to pick notes with [Obsidian Bases](https://help.obsidian.md/bases/syntax).
 This works before the target has a Shelftype type. On a list, put the query on

@@ -46,25 +46,30 @@ class NoteSuggest extends AbstractInputSuggest<TFile> {
     }
   }
 
+  // Use vault paths even before a new note has a source folder.
+  private target(file: TFile): string {
+    return this.field.extensions ? file.path : file.basename;
+  }
+
   protected async getSuggestions(query: string): Promise<TFile[]> {
     const q = query.toLowerCase();
     const files =
       this.field.query === undefined
         ? await this.candidates()
         : await (this.pending ??= this.queryFiles());
-    const matches = files.filter(f => f.basename.toLowerCase().includes(q));
+    const matches = files.filter(f => this.target(f).toLowerCase().includes(q));
     if (this.field.query === undefined) {
-      matches.sort((a, b) => a.basename.localeCompare(b.basename));
+      matches.sort((a, b) => this.target(a).localeCompare(this.target(b)));
     }
     return matches.slice(0, 50);
   }
 
   renderSuggestion(file: TFile, el: HTMLElement): void {
-    el.setText(file.basename);
+    el.setText(this.target(file));
   }
 
   selectSuggestion(file: TFile): void {
-    this.setValue(file.basename);
+    this.setValue(this.target(file));
     this.picked();
     this.close();
   }
@@ -95,7 +100,11 @@ export function linkEditor(
     type: "text",
     attr: {
       "aria-label": field.label,
-      placeholder: item.to ? `Find a ${item.to}` : "Find a note",
+      placeholder: item.extensions
+        ? "Find a file"
+        : item.to
+          ? `Find a ${item.to}`
+          : "Find a note",
     },
   });
   const addButton = addRow.createEl("button", {
