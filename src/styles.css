@@ -273,8 +273,7 @@
   white-space: pre-line;
 }
 
-/* Problems with a field's links, under its editor. Warnings, not errors:
-   the value is saved. */
+/* Inline validation messages and advisory warnings. */
 .shelftype-field-problems:empty {
   display: none;
 }

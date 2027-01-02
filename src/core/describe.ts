@@ -179,8 +179,12 @@ export function describeTypeJson(type: TypeDef, folder: string): unknown {
     if (field.description) out.description = field.description;
     if (field.required) out.required = true;
     if (field.default !== undefined) out.default = field.default;
+    if (field.min !== undefined) out.min = field.min;
+    if (field.max !== undefined) out.max = field.max;
+    if (field.step !== undefined) out.step = field.step;
     if (field.options) out.options = field.options.map(o => o.value);
     if (field.to) out.to = field.to;
+    if (field.extensions) out.extensions = field.extensions;
     if (field.query !== undefined) out.query = field.query;
     if (field.relation) out.computed = field.relation;
     if (field.of) {

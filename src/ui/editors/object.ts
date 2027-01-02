@@ -46,6 +46,10 @@ function objectEditor(
       );
       for (const { sub, editor } of parts) editor.setValue(record[sub.name]);
     },
+    validations: at =>
+      parts.flatMap(
+        ({ sub, editor }) => editor.validations?.(`${at}.${sub.name}`) ?? [],
+      ),
     isBusy: () => parts.some(p => p.editor.isBusy()),
     focus: () => parts[0]?.editor.focus(),
   };

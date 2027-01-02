@@ -250,6 +250,13 @@ export class FieldsPanel extends Component {
         save = debounce(() => void this.write(view, field), 500, true);
         saves.set(field.name, save);
       }
+      // Only edited inputs are marked. Keep existing violations when a
+      // sibling changes, but cancel pending saves during an invalid edit.
+      const editor = rows.get(field.name)?.editor;
+      if (editor?.validations?.(field.name).some(input => input.invalidEdit)) {
+        save.cancel();
+        return;
+      }
       if (final) {
         save.cancel();
         void this.write(view, field).then(() => this.renameIfAuto(file));

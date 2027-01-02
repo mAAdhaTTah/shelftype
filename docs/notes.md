@@ -81,8 +81,9 @@ alike.
 
 ## Link suggestions
 
-A link field's picker suggests notes by the field's `to` and `query` keys,
-described in [Link fields](type-definitions.md#link-fields).
+A link field suggests Markdown notes by default. Use `to` and `query` to
+narrow the notes, or `extensions` to search file paths for attachments.
+See [Link fields](type-definitions.md#link-fields).
 
 In a list of links, choosing a suggestion adds it immediately. To add a link
 manually, type it and click **Add**. Creating the note leaves out any

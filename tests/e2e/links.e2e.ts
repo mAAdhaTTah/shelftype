@@ -269,3 +269,117 @@ describe("Period links", () => {
     });
   });
 });
+
+describe("Attachment suggestions", () => {
+  it("picks distinct pictures during creation and adds another after reopening", () => {
+    const path = "Album.md";
+    const first = "objects/people/Portrait.PNG";
+    const second = "objects/interactions/Portrait.PNG";
+    reserve(
+      "_meta/types/album",
+      path,
+      first,
+      second,
+      "Portrait.md",
+      "Portrait.pdf",
+    );
+    const result = evaluate(
+      async (
+        { app, until, openForm, find, type, openNote, panelOf, note },
+        path,
+        first,
+        second,
+      ) => {
+        await app.vault.createFolder("_meta/types/album");
+        await app.vault.create(
+          "_meta/types/album/type.md",
+          `---
+filename: "{{title}}"
+folder: /
+fields:
+  - title
+  - {name: related, type: link}
+  - name: cover
+    type: link
+    extensions: [png]
+  - name: pictures
+    type: list
+    of: {type: link, extensions: [png, webp]}
+form: [title, related, cover, pictures]
+---`,
+        );
+        for (const file of [first, second, "Portrait.md", "Portrait.pdf"])
+          await app.vault.create(file, "");
+        await until(() => app.commands.commands["shelftype:new-album"]);
+        const pick = async (row: HTMLElement, target: string) => {
+          const input = find<HTMLInputElement>(row, "input");
+          input.focus();
+          type(input, "portrait");
+          const options = () => [
+            ...document.querySelectorAll<HTMLElement>(".suggestion-item"),
+          ];
+          const option = await until(
+            () => options().find(el => el.textContent === target),
+            4000,
+            "suggestion " + target,
+          );
+          const names = options().map(el => el.textContent);
+          option.click();
+          const hasTarget = () =>
+            [...row.querySelectorAll(".shelftype-link-pill a")].some(
+              link => link.getAttribute("data-href") === target,
+            );
+          // A list can commit the pick immediately. Confirm a pending pick.
+          await until(() => hasTarget() || input.value === target);
+          if (!hasTarget()) find(row, ".shelftype-link-add").click();
+          await until(hasTarget, 4000, "link pill for " + target);
+          return names.sort();
+        };
+        const form = await openForm("shelftype:new-album");
+        await until(() => document.activeElement === form.input("title"));
+        type(form.input("title"), "Album");
+        const notes = await pick(form.field("related"), "Portrait");
+        const suggestions = await pick(form.field("cover"), first);
+        await pick(form.field("pictures"), second);
+        await form.save();
+        await until(
+          () => app.workspace.getActiveFile()?.path === path,
+          5000,
+          "created album",
+        );
+        await openNote("Portrait.md", "source");
+        const panel = await panelOf(await openNote(path, "source"), path);
+        const row = find(panel, '[data-field="pictures"]');
+        const existing = find(row, ".shelftype-link-pill a").getAttribute(
+          "data-href",
+        )!;
+        const resolved = app.metadataCache.getFirstLinkpathDest(
+          existing,
+          path,
+        )?.path;
+        await pick(row, first);
+        const pictures = () =>
+          app.metadataCache.getFileCache(note(path))?.frontmatter?.pictures as
+            string[] | undefined;
+        await until(() => pictures()?.length === 2);
+        type(find<HTMLInputElement>(row, "input"), "Portrait.pdf");
+        find(row, ".shelftype-link-add").click();
+        await until(() => pictures()?.length === 3);
+        return { notes, suggestions, resolved };
+      },
+      path,
+      first,
+      second,
+    );
+    expect(result).toEqual({
+      notes: ["Portrait"],
+      suggestions: [first, second].sort(),
+      resolved: second,
+    });
+    expect(frontmatter(path)).toMatchObject({
+      related: "[[Portrait]]",
+      cover: `[[${first}]]`,
+      pictures: [`[[${second}]]`, `[[${first}]]`, "[[Portrait.pdf]]"],
+    });
+  });
+});

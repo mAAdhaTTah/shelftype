@@ -100,25 +100,52 @@ Each entry in `fields` is a mapping, or just a name for a plain text field.
 | `required`    | The form and the CLI refuse to create without it.        |
 | `default`     | Value when none is given. A string may use placeholders. |
 
-| Type       | Stored as                | Extra keys                                              |
-| ---------- | ------------------------ | ------------------------------------------------------- |
-| `text`     | string                   |                                                         |
-| `textarea` | string, may span lines   |                                                         |
-| `number`   | number                   |                                                         |
-| `boolean`  | `true` or `false`        |                                                         |
-| `date`     | `YYYY-MM-DD`             |                                                         |
-| `datetime` | `YYYY-MM-DD HH:mm`       |                                                         |
-| `select`   | one of the option values | `options`: a list of values, or a mapping value → label |
-| `link`     | `"[[Note name]]"`        | `to`, `query` and `relation`. See [Link fields]         |
-| `list`     | YAML list                | `of`: a type name or a field mapping. Defaults to text  |
-| `object`   | YAML mapping             | `fields`: the keys, as field definitions                |
-| `tags`     | (not a field)            | Marks where `tags` sits among the keys                  |
+| Type       | Stored as                | Extra keys                                                 |
+| ---------- | ------------------------ | ---------------------------------------------------------- |
+| `text`     | string                   |                                                            |
+| `textarea` | string, may span lines   |                                                            |
+| `number`   | number                   | `min`, `max`, `step`                                       |
+| `boolean`  | `true` or `false`        |                                                            |
+| `date`     | `YYYY-MM-DD`             |                                                            |
+| `datetime` | `YYYY-MM-DD HH:mm`       |                                                            |
+| `select`   | one of the option values | `options`: a list of values, or a mapping value → label    |
+| `link`     | `"[[Note name]]"`        | `to`, `query`, `extensions`, `relation`. See [Link fields] |
+| `list`     | YAML list                | `of`: a type name or a field mapping. Defaults to text     |
+| `object`   | YAML mapping             | `fields`: the keys, as field definitions                   |
+| `tags`     | (not a field)            | Marks where `tags` sits among the keys                     |
 
 [Link fields]: #link-fields
 
 A new note's frontmatter has its keys in field order. `tags` comes first
 unless a field of type `tags` says where it goes. Fields with no value are
 left out.
+
+### Number fields
+
+Use any combination of `min`, `max` and `step` to limit a number. For example,
+this field accepts the integers 1 through 5.
+
+```yaml
+fields:
+  - name: rank
+    type: number
+    min: 1
+    max: 5
+    step: 1
+```
+
+Both bounds are inclusive. Steps start at `min`, or at zero when there is
+no minimum. With `min: 0.5` and `step: 1`, the choices are 0.5, 1.5, 2.5 and
+so on. A maximum must also fall on a step to be a valid choice. Without
+`step`, any number within the bounds is allowed, including fractions.
+
+Write finite numbers without quotes. A step must be positive. Shelftype
+reports and ignores invalid keys, including these keys on other field types.
+If `min` exceeds `max`, it ignores both bounds.
+
+The creation form, fields panel, CLI and API check new values. After adding
+constraints, run `obsidian shelftype:check-notes` to find existing violations.
+Checking leaves the notes unchanged.
 
 ### Link fields
 
@@ -127,6 +154,28 @@ suggests notes with the registered person type's tag, including a custom
 tag, and a link to a note of another type is flagged. A bare link suggests
 all Markdown files. For compatibility, an unknown `to` alone also suggests
 all Markdown files and produces a definition warning.
+
+Use `extensions` to suggest files by extension. Put it on the link itself,
+under `of` for a list.
+
+```yaml
+fields:
+  - name: portrait
+    type: link
+    extensions: [png, jpg, jpeg, webp]
+  - name: pictures
+    type: list
+    of:
+      type: link
+      extensions: [png, jpg, jpeg, webp]
+```
+
+Supply a nonempty list of extensions. Matching ignores case and accepts a
+leading dot. The picker searches and inserts vault paths, so two files named
+`Photo.png` in different folders stay distinct. For example, choosing
+`Photos/Photo.png` saves `[[Photos/Photo.png]]`. You can still enter any link
+by hand. The filter never changes existing links. Combining `extensions` with
+`to`, `query` or `relation` produces a warning and disables suggestions.
 
 Use `query` to pick notes with [Obsidian Bases](https://help.obsidian.md/bases/syntax).
 This works before the target has a Shelftype type. On a list, put the query on
